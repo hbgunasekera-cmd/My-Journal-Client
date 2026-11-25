@@ -24,34 +24,27 @@
 
   2%,
   10% {
-    color: var(--hub-icon-color);
-    filter: drop-shadow(0 0 2px var(--hub-icon-color));
+    color: #fff;
+    filter: drop-shadow(0 0 2px #fff);
     transform: scale(1.05);
   }
 
   6% {
-    color: var(--hub-icon-color);
-    filter: drop-shadow(0 0 7px var(--hub-icon-color));
+    color: #fff;
+    filter: drop-shadow(0 0 7px #fff);
     transform: scale(1.2);
   }
 }
 
-.hub-icon-social {
-  --hub-icon-color: #3b82f6;
-}
-
 .hub-icon-video {
-  --hub-icon-color: #ef4444;
   animation-delay: -3.6s;
 }
 
 .hub-icon-bucket-list {
-  --hub-icon-color: #22c55e;
   animation-delay: -2.4s;
 }
 
 .hub-icon-engine {
-  --hub-icon-color: #f59e0b;
   animation-delay: -1.2s;
 }
 
