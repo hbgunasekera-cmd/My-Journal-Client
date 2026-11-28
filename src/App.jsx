@@ -13955,7 +13955,7 @@ function App() {
                     aria-label="Learn about supporting My Explorations"
                     className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-center text-[10px] font-black uppercase tracking-wide text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200"
                   >
-                    Support on Patreon
+                    Support My Explorations
                     <Heart className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 </section>
