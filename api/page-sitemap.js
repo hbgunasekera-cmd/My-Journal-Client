@@ -38,6 +38,7 @@ export default async function handler(req, res) {
     "/route-planner",
     "/bucketlist",
     "/suggest-spot",
+    "/support-my-explorations",
     "/about",
     "/privacy",
     "/terms",

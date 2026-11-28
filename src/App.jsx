@@ -111,6 +111,9 @@ const CONFIG = {
   }
 };
 
+const PATREON_URL = 'https://www.patreon.com/cw/MyJournal';
+const SUPPORT_PAGE_PATH = '/support-my-explorations';
+
 const { URL: SUPABASE_URL, KEY: SUPABASE_KEY } = CONFIG.SUPABASE;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -793,6 +796,7 @@ const getInitialAppRouteState = () => {
     isPlannerOpen: false,
     isAddOpen: false,
     isBucketListOpen: false,
+    isSupportPageOpen: false,
   };
   if (typeof window === "undefined") return initialState;
 
@@ -814,6 +818,9 @@ const getInitialAppRouteState = () => {
   }
   if (path === "/bucketlist") {
     return { ...initialState, isBucketListOpen: true };
+  }
+  if (path === SUPPORT_PAGE_PATH) {
+    return { ...initialState, isSupportPageOpen: true };
   }
   return initialState;
 };
@@ -2217,6 +2224,7 @@ export const injectJSONLDSchema = (
     isVideo = false,
     isVideoGallery = false,
     isLegalPage = false,
+    isSupportPage = false,
     legalView = 'privacy',
     photos = [],
     galleryVideos = [],
@@ -2294,6 +2302,49 @@ export const injectJSONLDSchema = (
     schemaScript.textContent =
       safeJson;
   };
+
+  if (isSupportPage) {
+    const supportCanonicalUrl = canonicalUrl || `${BASE_URL}${SUPPORT_PAGE_PATH}`;
+    const websiteId = `${BASE_URL}/#website`;
+    writeSchema({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          '@id': websiteId,
+          name: 'My Journal',
+          url: `${BASE_URL}/`,
+        },
+        {
+          '@type': 'WebPage',
+          '@id': `${supportCanonicalUrl}#webpage`,
+          url: supportCanonicalUrl,
+          name: SUPPORT_PAGE_METADATA.name,
+          description: SUPPORT_PAGE_METADATA.description,
+          isPartOf: { '@id': websiteId },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          '@id': `${supportCanonicalUrl}#breadcrumb`,
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'My Journal',
+              item: `${BASE_URL}/`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: SUPPORT_PAGE_METADATA.name,
+              item: supportCanonicalUrl,
+            },
+          ],
+        },
+      ],
+    });
+    return;
+  }
 
   if (isLegalPage && LEGAL_PAGE_METADATA[legalView]) {
     const legalMetadata = LEGAL_PAGE_METADATA[legalView];
@@ -2866,6 +2917,12 @@ const LEGAL_PAGE_METADATA = {
   },
 };
 
+const SUPPORT_PAGE_METADATA = {
+  title: 'Support My Explorations | My Journal',
+  name: 'Support My Explorations',
+  description: 'Support My Journal, a personal travel journal documenting explored destinations across Sri Lanka through original photography and field guides.',
+};
+
 /**
  * Centralized SEO manager for My Journal.
  *
@@ -2916,6 +2973,7 @@ export const updateSEO = (
     isPlanner = false,
     isBucketList = false,
     isLegalPage = false,
+    isSupportPage = false,
     legalView = 'privacy',
     video = null,
     videoIndex = 0,
@@ -3028,6 +3086,13 @@ export const updateSEO = (
     ogTitle = "My Bucket List of Sri Lanka Destinations";
     description = "Explore completed and planned Sri Lanka destinations on the My Journal Bucket List, with an interactive map, destination categories, articles, and photo galleries.";
     rawCanonicalUrl = `${BASE_URL}/bucketlist`;
+  }
+
+  else if (isSupportPage) {
+    title = SUPPORT_PAGE_METADATA.title;
+    ogTitle = SUPPORT_PAGE_METADATA.title;
+    description = SUPPORT_PAGE_METADATA.description;
+    rawCanonicalUrl = `${BASE_URL}${SUPPORT_PAGE_PATH}`;
   }
 
   else if (isLegalPage && LEGAL_PAGE_METADATA[legalView]) {
@@ -3637,6 +3702,8 @@ export const updateSEO = (
         isVideoGallery,
 
         isLegalPage,
+
+        isSupportPage,
 
         legalView,
 
@@ -4517,57 +4584,6 @@ export const RouteWeatherBadge = ({ weatherData, placeId, lat, lng }) => {
           <span>{weather.nextDay.temp}°</span>
         </div>
       </div>
-    </div>
-  );
-};
-
-
-export const GoogleBottomAd = ({
-  adClient = import.meta.env?.VITE_ADSENSE_CLIENT_ID || "ca-pub-XXXXXXXXXXXXXXXX",
-  adSlot = import.meta.env?.VITE_ADSENSE_SLOT_ID || "XXXXXXXXXX"
-}) => {
-  const adRef = useRef(null);
-  const isMountedRef = useRef(true);
-  const isPushedRef = useRef(false);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-
-    const timer = setTimeout(() => {
-      try {
-        // Verify component mount status, DOM element visibility, and single-push execution before pushing
-        if (
-          isMountedRef.current &&
-          !isPushedRef.current &&
-          adRef.current &&
-          adRef.current.offsetParent !== null &&
-          typeof window !== 'undefined'
-        ) {
-          (window.adsbygoogle = window.adsbygoogle || []).push({});
-          isPushedRef.current = true;
-        }
-      } catch (e) {
-        console.error("AdSense Error:", e);
-      }
-    }, 1000);
-
-    return () => {
-      isMountedRef.current = false;
-      clearTimeout(timer);
-    };
-  }, []);
-
-  return (
-    <div className="my-8 flex justify-center w-full min-h-[280px] md:min-h-[90px] overflow-hidden bg-slate-50/50 rounded-xl">
-      <ins
-        className="adsbygoogle"
-        style={{ display: 'block', width: '100%' }}
-        data-ad-client={adClient}
-        data-ad-slot={adSlot}
-        data-ad-format="auto"
-        data-full-width-responsive="true"
-        ref={adRef}
-      />
     </div>
   );
 };
@@ -9121,10 +9137,6 @@ export const LegalAndAboutModal = ({ isOpen, onClose, currentView, setView }) =>
                     <h3 className="font-bold text-slate-800 dark:text-slate-200 uppercase text-[10px] tracking-widest mb-2">{t('legal.privacy_s1_title')}</h3>
                     <p>{t('legal.privacy_s1_desc')}</p>
                   </section>
-                  <section>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-200 uppercase text-[10px] tracking-widest mb-2">{t('legal.privacy_s2_title')}</h3>
-                    <p>{t('legal.privacy_s2_desc')}</p>
-                  </section>
                 </>
               ) : (
                 <>
@@ -9166,6 +9178,133 @@ export const LegalAndAboutModal = ({ isOpen, onClose, currentView, setView }) =>
     </div>
   );
 };
+
+function SupportMyExplorationsPage({ onBack }) {
+  return (
+    <main className="h-dvh overflow-y-auto overscroll-y-contain bg-slate-50 px-4 py-5 text-slate-900 sm:px-8 sm:py-8">
+      <div className="mx-auto w-full max-w-5xl">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <img
+            src="/my-journal-logo.png"
+            alt="My Journal logo"
+            className="h-10 w-10 rounded-xl border border-slate-200 bg-white object-contain p-1"
+          />
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Close Support My Explorations"
+            title="Close"
+            className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-gray-600/80 text-white shadow-md transition-colors hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <nav aria-label="Breadcrumb" className="mb-4 text-xs font-semibold text-slate-500">
+          <ol className="flex flex-wrap items-center gap-2">
+            <li>
+              <button type="button" onClick={onBack} className="rounded underline-offset-4 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                My Journal
+              </button>
+            </li>
+            <li aria-hidden="true">/</li>
+            <li aria-current="page" className="text-slate-800">Support My Explorations</li>
+          </ol>
+        </nav>
+
+        <article className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
+          <header className="border-b border-slate-100 bg-gradient-to-br from-emerald-50 via-white to-amber-50 px-6 py-8 sm:px-10 sm:py-12">
+            <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-800">
+              My Journal · Sri Lanka
+            </p>
+            <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-5xl">
+              Support My Explorations
+            </h1>
+            <h2 className="mt-5 max-w-3xl text-lg font-bold leading-snug text-slate-800 sm:text-2xl">
+              Help me discover, photograph and document more of Sri Lanka.
+            </h2>
+            <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">
+              My Journal is a personal journey through Sri Lanka, documenting destinations I've personally explored through original photography, travel experiences, geographical information and destination guides.
+            </p>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">
+              From hidden waterfalls and mountain landscapes to nature trails and lesser-known places, every destination is part of a journey personally experienced and documented.
+            </p>
+          </header>
+
+          <div className="space-y-8 px-6 py-8 sm:space-y-10 sm:px-10 sm:py-10">
+            <section aria-labelledby="support-matters-heading" className="grid gap-5 md:grid-cols-[0.8fr_1.2fr] md:gap-10">
+              <div>
+                <p className="mb-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">The journey behind the journal</p>
+                <h2 id="support-matters-heading" className="text-2xl font-black tracking-tight text-slate-950">
+                  Why Your Support Matters
+                </h2>
+              </div>
+              <div>
+                <p className="text-sm leading-7 text-slate-600 sm:text-base">
+                  Exploring and documenting Sri Lanka involves ongoing expenses, including travel, photography equipment, website infrastructure and maintenance.
+                </p>
+                <ul className="mt-5 space-y-3 text-sm leading-6 text-slate-700">
+                  {[
+                    'Explore and document new destinations across Sri Lanka.',
+                    'Capture and share original photographs.',
+                    'Research and maintain useful destination information.',
+                    'Improve and maintain the My Journal website.',
+                    'Continue sharing authentic travel experiences with everyone.',
+                  ].map((item) => (
+                    <li key={item} className="flex gap-3">
+                      <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+
+            <section aria-labelledby="become-supporter-heading" className="rounded-3xl bg-slate-950 px-6 py-7 text-white sm:px-9 sm:py-9">
+              <div className="max-w-3xl">
+                <p className="mb-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">Voluntary support</p>
+                <h2 id="become-supporter-heading" className="text-2xl font-black tracking-tight sm:text-3xl">
+                  Become a Supporter
+                </h2>
+                <p className="mt-4 text-sm leading-7 text-slate-200 sm:text-base">
+                  If you enjoy discovering Sri Lanka through My Journal, consider supporting my explorations through Patreon.
+                </p>
+                <p className="mt-2 text-sm leading-7 text-slate-200 sm:text-base">
+                  Your support helps fund future journeys and keeps this independent travel-journal project moving forward.
+                </p>
+                <p className="mt-4 font-bold text-emerald-200">
+                  Every contribution, big or small, makes a difference.
+                </p>
+                <a
+                  href={PATREON_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Support My Explorations on Patreon (opens in a new tab)"
+                  className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-black text-slate-950 transition hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200 sm:w-auto"
+                >
+                  <Heart className="h-4 w-4" aria-hidden="true" />
+                  Support My Explorations on Patreon
+                </a>
+              </div>
+            </section>
+
+            <section aria-label="A note about supporting My Journal" className="border-t border-slate-100 pt-7 text-center">
+              <p className="mx-auto max-w-3xl text-sm leading-7 text-slate-600">
+                There is no obligation to contribute. All destination guides, photographs and travel experiences remain part of the public My Journal experience.
+              </p>
+              <p className="mt-3 text-sm font-semibold text-slate-700">
+                Thank you for following, sharing and supporting the journey.
+              </p>
+              <p className="mt-6 text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 sm:text-xs">
+                Personally explored. Authentically documented. Responsibly shared.
+              </p>
+            </section>
+          </div>
+        </article>
+      </div>
+    </main>
+  );
+}
 
 
 function SafetyOverlay({ location, isOpen, onClose }) {
@@ -9809,16 +9948,20 @@ function App() {
   const [sharingData, setSharingData] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(initialRouteState.isPrivacyOpen);
   const [legalView, setLegalView] = useState(initialRouteState.legalView);
+  const [isSupportPageOpen, setIsSupportPageOpen] = useState(initialRouteState.isSupportPageOpen);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
 
   // ============================================================================
   // 21. DATA LISTS, FILTERING & PAGINATION STATE
   // ============================================================================
   const [places, setPlaces] = useState([]);
+  const [hasLoadedPlaces, setHasLoadedPlaces] = useState(false);
   const [bucketListRoutePlans, setBucketListRoutePlans] = useState([]);
   const [bucketListRoutePlansLoading, setBucketListRoutePlansLoading] = useState(false);
   const [bucketListRoutePlansError, setBucketListRoutePlansError] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
+  const [isJumpingToSiteFooter, setIsJumpingToSiteFooter] = useState(false);
+  const [isFooterVisible, setIsFooterVisible] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTag, setFilterTag] = useState(() =>
     typeof window === "undefined" ? "All" : getCategoryFromSearch(window.location.search),
@@ -9890,6 +10033,7 @@ function App() {
   // 25. UI EXPANSION & ACTION NAVIGATION CONTROLS (FABs)
   // ============================================================================
   const locationGridScrollRef = useDragScroll();
+  const siteFooterRef = useRef(null);
   const articleWindowScrollRef = useDragScroll();
 
   // ============================================================================
@@ -10462,6 +10606,8 @@ function App() {
     } catch (err) {
       console.error("Fetch Error:", err.message);
       toast.error("Failed to load locations");
+    } finally {
+      setHasLoadedPlaces(true);
     }
   }, []);
 
@@ -11942,6 +12088,95 @@ function App() {
     }
   };
 
+  const handleOpenSupportPage = () => {
+    setShowNewsletterPrompt(false);
+    setIsFooterVisible(false);
+    setIsSupportPageOpen(true);
+    setIsSocialOpen(false);
+    setIsEngineOpen(false);
+    if (window.location.pathname.toLowerCase() !== SUPPORT_PAGE_PATH) {
+      window.history.pushState({ supportPage: true }, '', SUPPORT_PAGE_PATH);
+    }
+  };
+
+  const handleCloseSupportPage = () => {
+    setIsSupportPageOpen(false);
+    if (window.location.pathname.toLowerCase() === SUPPORT_PAGE_PATH) {
+      window.history.replaceState({}, '', '/');
+    }
+  };
+
+  const handleJumpToSiteFooter = () => {
+    setIsFilterOpen(false);
+    setIsJumpingToSiteFooter(true);
+  };
+
+  const handleJumpToTop = () => {
+    const scrollContainer = siteFooterRef.current?.closest('.location-grid-scroll');
+    if (!scrollContainer) return;
+
+    const prefersReducedMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    )?.matches ?? false;
+    scrollContainer.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
+
+  useEffect(() => {
+    const footer = siteFooterRef.current;
+    const scrollContainer = footer?.closest('.location-grid-scroll');
+    if (
+      !footer ||
+      !scrollContainer ||
+      typeof IntersectionObserver === 'undefined'
+    ) return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsFooterVisible(Boolean(entry?.isIntersecting));
+    }, {
+      root: scrollContainer,
+      threshold: 0.01,
+    });
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, [isSupportPageOpen, isVideoDetailRoute]);
+
+  useEffect(() => {
+    if (!isJumpingToSiteFooter || !hasLoadedPlaces) return undefined;
+
+    if (visibleCount < filteredPlaces.length) {
+      const revealAllFrame = window.requestAnimationFrame(() => {
+        setVisibleCount(filteredPlaces.length);
+      });
+      return () => window.cancelAnimationFrame(revealAllFrame);
+    }
+
+    const footer = siteFooterRef.current;
+    const scrollContainer = footer?.closest('.location-grid-scroll');
+    if (!footer || !scrollContainer) return undefined;
+
+    const prefersReducedMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    )?.matches ?? false;
+    const scrollFrame = window.requestAnimationFrame(() => {
+      scrollContainer.scrollTo({
+        top: scrollContainer.scrollHeight,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+      footer.focus({ preventScroll: true });
+      setIsJumpingToSiteFooter(false);
+    });
+
+    return () => window.cancelAnimationFrame(scrollFrame);
+  }, [
+    filteredPlaces.length,
+    hasLoadedPlaces,
+    isJumpingToSiteFooter,
+    visibleCount,
+  ]);
+
   const handleAcceptCookies = () => {
     writeLocalStorage('myjournal_cookie_consent', 'granted');
     setShowCookieBanner(false);
@@ -11991,6 +12226,16 @@ function App() {
 
     window.addEventListener('popstate', syncLegalPageFromLocation);
     return () => window.removeEventListener('popstate', syncLegalPageFromLocation);
+  }, []);
+
+  useEffect(() => {
+    const syncSupportPageFromLocation = () => {
+      const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+      setIsSupportPageOpen(currentPath === SUPPORT_PAGE_PATH);
+    };
+
+    window.addEventListener('popstate', syncSupportPageFromLocation);
+    return () => window.removeEventListener('popstate', syncSupportPageFromLocation);
   }, []);
 
   useEffect(() => {
@@ -12471,7 +12716,9 @@ function App() {
       !isVideoDetailOpen &&
       (activeVideos.length > 0 || normalizedPath === "/videos");
 
-    if (isPrivacyOpen) {
+    if (isSupportPageOpen) {
+      updateSEO(null, { isSupportPage: true });
+    } else if (isPrivacyOpen) {
       updateSEO(null, { isLegalPage: true, legalView });
     } else if (isAddOpen) {
       updateSEO(null, { isSuggestSpot: true });
@@ -12533,6 +12780,7 @@ function App() {
     isVideoDetailOpen,
     activeVideos,
     isBucketListOpen,
+    isSupportPageOpen,
   ]);
 
   // =======================================================================
@@ -12740,7 +12988,8 @@ function App() {
       !isVideoDetailOpen &&
       !isAddOpen &&
       !isPlannerOpen &&
-      !isPrivacyOpen;
+      !isPrivacyOpen &&
+      !isSupportPageOpen;
 
     if (isHomePage && !hasLoggedMainPageRef.current) {
       logVisit('Main Page');
@@ -12756,6 +13005,7 @@ function App() {
     isAddOpen,
     isPlannerOpen,
     isPrivacyOpen,
+    isSupportPageOpen,
   ]);
 
 
@@ -12800,7 +13050,9 @@ function App() {
         }}
       />
 
-      {isVideoDetailRoute ? (
+      {isSupportPageOpen ? (
+        <SupportMyExplorationsPage onBack={handleCloseSupportPage} />
+      ) : isVideoDetailRoute ? (
         activeVideo && isVideoDetailOpen ? (
           <VideoGallery
             videos={videoLibrary}
@@ -12897,14 +13149,31 @@ function App() {
                   <ChevronDown className="absolute right-2.5 w-3 h-3 text-slate-400 pointer-events-none" />
                 </div>
 
-                {/* FILTER TRIGGER BUTTON */}
-                <button
-                  onClick={() => setIsFilterOpen(!isFilterOpen)}
-                  className="flex items-center gap-1.5 bg-slate-900 text-white px-3 py-2 rounded-xl text-[10px] font-black uppercase shadow-lg active:scale-95 transition-all hover:bg-slate-800"
-                >
-                  <SlidersHorizontal className={`w-3.5 h-3.5 transition-transform duration-300 ${isFilterOpen ? 'text-white' : 'text-orange-400'}`} />
-                  <span>{isFilterOpen ? t('common.close') : t('common.filters')}</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {/* FILTER TRIGGER BUTTON */}
+                  <button
+                    onClick={() => setIsFilterOpen(!isFilterOpen)}
+                    className="flex items-center gap-1.5 bg-slate-900 text-white px-3 py-2 rounded-xl text-[10px] font-black uppercase shadow-lg active:scale-95 transition-all hover:bg-slate-800"
+                  >
+                    <SlidersHorizontal className={`w-3.5 h-3.5 transition-transform duration-300 ${isFilterOpen ? 'text-white' : 'text-orange-400'}`} />
+                    <span>{isFilterOpen ? t('common.close') : t('common.filters')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={isFooterVisible ? handleJumpToTop : handleJumpToSiteFooter}
+                    title={isFooterVisible ? 'Back to top' : 'Jump to newsletter and site links'}
+                    aria-label={isFooterVisible ? 'Return to the top of the destinations list' : 'Jump to the footer with the newsletter, About, Privacy, and Terms links'}
+                    className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:w-auto sm:px-2.5"
+                  >
+                    {isFooterVisible
+                      ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+                    <span className="hidden text-[9px] font-black uppercase tracking-wide sm:inline">
+                      {isFooterVisible ? 'Top' : 'Footer'}
+                    </span>
+                  </button>
+                </div>
 
 
                 {/* --- FIXED HUB SYSTEM --- */}
@@ -13393,7 +13662,7 @@ function App() {
 
 
             {/* =======================================================================
-          3. DESTINATION FIELD GUIDES & TRAVEL LOGS (ADSENSE ACCORDION)
+          3. DESTINATION FIELD GUIDES & TRAVEL LOGS
           Uses a native HTML <details> tag for instant crawler indexing and clean UI.
           ======================================================================= */}
             <details className="group w-full max-w-6xl mx-auto mb-10 [&::-webkit-details-marker]:hidden">
@@ -13486,17 +13755,15 @@ function App() {
             </details>
 
 
-            {/* 4. GOOGLE AD & EXPANDED LEGAL FOOTER */}
-            {import.meta.env.VITE_ALLOW_ADSENSE === 'true' && (
-              <div className="w-full max-w-5xl mx-auto px-4 min-h-[100px] mb-10 transition-all flex justify-center items-center overflow-hidden bg-slate-50 rounded-[2rem] border border-slate-100">
-                {/* Google Ad */}
-              </div>
-            )}
-
             {/* ============================================================================
-          APPLICATION FOOTER LAYER (SEO & ADSENSE COMPLIANCE NAVIGATION)
+          APPLICATION FOOTER LAYER (SEO & SITE NAVIGATION)
           ============================================================================ */}
-            <footer className="py-12 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/30 transition-colors duration-200">
+            <footer
+              ref={siteFooterRef}
+              id="site-footer"
+              tabIndex={-1}
+              className="scroll-mt-3 py-12 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/30 transition-colors duration-200 focus:outline-none"
+            >
               <div className="max-w-6xl mx-auto px-6">
 
                 {/* Policy & Expedition Disclaimer Grid */}
@@ -13654,6 +13921,32 @@ function App() {
                   </div>
                 </div>
 
+                <section
+                  aria-labelledby="footer-support-heading"
+                  className="my-3 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                >
+                  <div>
+                    <h4 id="footer-support-heading" className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-900">
+                      Support My Explorations
+                    </h4>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Your support helps fund future journeys and keeps this independent travel-journal project moving forward.
+                    </p>
+                  </div>
+                  <a
+                    href={SUPPORT_PAGE_PATH}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      handleOpenSupportPage();
+                    }}
+                    aria-label="Learn about supporting My Explorations"
+                    className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-center text-[10px] font-black uppercase tracking-wide text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200"
+                  >
+                    Support on Patreon
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </section>
+
                 {/* Compliance Navigation Links */}
                 <div className="flex flex-col items-center border-t border-slate-100 dark:border-slate-800 pt-8 gap-6">
                   <nav aria-label="Site information" className="flex flex-wrap justify-center gap-x-8 gap-y-4">
@@ -13734,6 +14027,8 @@ function App() {
                     <a href="https://discord.gg/gV3ez5sHe" target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Discord</a>
                     <span className="text-slate-300 dark:text-slate-700">|</span>
                     <a href="https://surf.social/feed/surf%2Fcustom%2F01krgmm2q431csk9w5550n1b9k" target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Surf</a>
+                    <span className="text-slate-300 dark:text-slate-700">|</span>
+                    <a href={PATREON_URL} target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Patreon</a>
                   </nav>
 
                   {/* Branding & Digital Rights Footer Metadata */}
@@ -15421,7 +15716,7 @@ function App() {
           {/* =======================================================================
         UNIFIED LEGAL & ABOUT MODULE MODAL NODE
         Handles Privacy Policy, Terms, and About Platform content arrays 
-        seamlessly for strict user transparency and AdSense crawling compliance.
+        seamlessly for user transparency.
         ======================================================================= */}
           <LegalAndAboutModal
             isOpen={isPrivacyOpen}
@@ -15432,7 +15727,7 @@ function App() {
 
 
           {/* =======================================================================
-        PROACTIVE COOKIE CONSENT BANNER (ADSENSE & GDPR COMPLIANCE LAYER)
+        OPTIONAL ANALYTICS CONSENT BANNER
         ======================================================================= */}
           {showCookieBanner && (
             <div className="fixed bottom-6 left-4 right-4 md:left-6 md:right-auto md:max-w-md bg-white dark:bg-slate-900 z-[99999] p-6 rounded-[2rem] shadow-[0_20px_50px_rgba(0,0,0,0.3)] border border-slate-100 dark:border-slate-800 flex flex-col gap-4 animate-in slide-in-from-bottom-10 duration-500">
@@ -15443,7 +15738,7 @@ function App() {
                 <div className="space-y-1">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">Cookie Preference Notice</h4>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
-                    My Journal uses analytical and advertising cookie architectures via Google AdSense to personalize layout configurations and support platform operations.
+                    Allow optional analytics to help us understand how visitors use My Journal and improve the site. Your choice is stored on this device.
                   </p>
                 </div>
               </div>
@@ -15464,14 +15759,14 @@ function App() {
                     onClick={handleDeclineCookies}
                     className="px-4 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all active:scale-95"
                   >
-                    Decline Optional
+                    Decline Analytics
                   </button>
                   <button
                     type="button"
                     onClick={handleAcceptCookies}
                     className="px-5 py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-xl text-[9px] font-black uppercase tracking-wider shadow-md hover:bg-slate-800 dark:hover:bg-white transition-all active:scale-95"
                   >
-                    Accept All
+                    Allow Analytics
                   </button>
                 </div>
               </div>
@@ -15480,7 +15775,7 @@ function App() {
 
           {/* =======================================================================
         LEGAL & CONTENT ARCHITECTURE COMPLIANCE NODE (HIDDEN FROM HUMANS — OPEN TO SCRAPERS)
-        Guarantees AdSense automated engines crawl content arrays seamlessly.
+        Provides additional platform and policy context.
         ======================================================================= */}
           <div className="sr-only opacity-0 pointer-events-none h-0 overflow-hidden" aria-hidden="true">
             {/* Privacy Framework Section */}
@@ -15489,8 +15784,6 @@ function App() {
               <p>Last updated: 2026</p>
               <h3>01. Geospatial Data and Tracking Information</h3>
               <p>To provide distance calculations and optimized route navigation profiles across travel basins, our application accesses device coordinates. This location framework operates entirely client-side to map routes against dynamic map vectors.</p>
-              <h3>02. Third-Party Integrations & Advertising Cookies</h3>
-              <p>This web application uses Google AdSense data clusters to deliver relevant advertisements to users. Google uses tracking cookies to display programmatic ads based on browsing history and destination engagement indexes. Users can configure opt-out cookies via official Google safety panels.</p>
             </section>
 
             {/* Terms & Conditions Section */}
