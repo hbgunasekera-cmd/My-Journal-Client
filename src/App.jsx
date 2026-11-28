@@ -9892,6 +9892,7 @@ function App() {
   const hasLoggedAddOpen = useRef(false);
   const hasLoggedPlanOpen = useRef(false);
   const hasLoggedBucketListOpen = useRef(false);
+  const hasLoggedSupportPageOpen = useRef(false);
   const pendingAddVisitTypeRef = useRef(initialAddVisitType);
   const hasLoggedMainPageRef = useRef(false);
   const pendingRouteRef = useRef({ type: null, slug: null, photoKey: null });
@@ -12976,6 +12977,18 @@ function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [isBucketListOpen]);
+
+  useEffect(() => {
+    if (!isSupportPageOpen) {
+      hasLoggedSupportPageOpen.current = false;
+      return;
+    }
+
+    if (!hasLoggedSupportPageOpen.current) {
+      void logVisit('Patreon Support');
+      hasLoggedSupportPageOpen.current = true;
+    }
+  }, [isSupportPageOpen]);
 
 
   useEffect(() => {
