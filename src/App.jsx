@@ -4180,6 +4180,15 @@ export const logVisit = async (path = null) => {
   ) {
     loggingPath = 'Route Planner';
 
+  } else if (lowerPath === '/about') {
+    loggingPath = 'About';
+
+  } else if (lowerPath === '/privacy') {
+    loggingPath = 'Privacy Policy';
+
+  } else if (lowerPath === '/terms') {
+    loggingPath = 'Terms & Conditions';
+
   } else if (
     lowerPath === '/bucket list' ||
     lowerPath === '/bucketlist'
@@ -4222,9 +4231,7 @@ export const logVisit = async (path = null) => {
 
   }
 
-  // Only record the public page types that are useful visit metrics.
-  // Unknown routes (such as legal pages) are intentionally
-  // excluded instead of being added as arbitrary page_visit rows.
+  // Only record supported public page types; arbitrary routes are excluded.
   if (!loggingPath) {
     return;
   }
@@ -9884,6 +9891,7 @@ function App() {
   const hasLoggedPlanOpen = useRef(false);
   const hasLoggedBucketListOpen = useRef(false);
   const hasLoggedSupportPageOpen = useRef(false);
+  const lastLoggedLegalViewRef = useRef(null);
   const pendingAddVisitTypeRef = useRef(initialAddVisitType);
   const hasLoggedMainPageRef = useRef(false);
   const pendingRouteRef = useRef({ type: null, slug: null, photoKey: null });
@@ -12968,6 +12976,18 @@ function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [isBucketListOpen]);
+
+  useEffect(() => {
+    if (!isPrivacyOpen) {
+      lastLoggedLegalViewRef.current = null;
+      return;
+    }
+
+    if (!legalView || lastLoggedLegalViewRef.current === legalView) return;
+
+    void logVisit(legalView);
+    lastLoggedLegalViewRef.current = legalView;
+  }, [isPrivacyOpen, legalView]);
 
   useEffect(() => {
     if (!isSupportPageOpen) {
