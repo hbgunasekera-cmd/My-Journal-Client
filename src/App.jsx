@@ -4163,14 +4163,10 @@ export const logVisit = async (path = null) => {
   ) {
     loggingPath = 'Video Hub';
 
-    // Add / suggest functions
+    // Add / suggest functions share one visit label.
   } else if (
     lowerPath === '/add function' ||
-    lowerPath === '/add'
-  ) {
-    loggingPath = 'Add Function';
-
-  } else if (
+    lowerPath === '/add' ||
     lowerPath === '/suggest-spot' ||
     lowerPath === '/suggest spot'
   ) {
@@ -4182,7 +4178,7 @@ export const logVisit = async (path = null) => {
     lowerPath === '/plan' ||
     lowerPath === '/route-planner'
   ) {
-    loggingPath = 'Plan Function';
+    loggingPath = 'Route Planner';
 
   } else if (
     lowerPath === '/bucket list' ||
@@ -9866,13 +9862,8 @@ function BucketListWindow({
 
 function App() {
   const [initialRouteState] = useState(getInitialAppRouteState);
-  const initialPath = typeof window === 'undefined'
-    ? '/'
-    : window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const initialAddVisitType = initialRouteState.isAddOpen
-    ? initialPath === '/add'
-      ? 'Add Function'
-      : 'Suggest Spot'
+    ? 'Suggest Spot'
     : null;
   const [locationRevision, setLocationRevision] = useState(0);
 
@@ -12799,7 +12790,7 @@ function App() {
     }
 
     if (isAddOpen) {
-      // 1. Sync URL for the Add Function
+      // 1. Sync URL for Suggest Spot
       if (window.location.pathname !== '/suggest-spot') {
         window.history.pushState({ modalOpen: true }, '', '/suggest-spot');
       }
@@ -12810,7 +12801,7 @@ function App() {
 
       // Analytics logging (fires once per modal open)
       if (!hasLoggedAddOpen.current) {
-        logVisit(pendingAddVisitTypeRef.current || 'Add Function');
+        logVisit(pendingAddVisitTypeRef.current || 'Suggest Spot');
         pendingAddVisitTypeRef.current = null;
         hasLoggedAddOpen.current = true;
       }
@@ -12907,7 +12898,7 @@ function App() {
       return;
     }
 
-    // 1. Sync URL for the Plan Function
+    // 1. Sync URL for the Route Planner
     if (window.location.pathname !== '/route-planner') {
       window.history.pushState({ modalOpen: true }, '', '/route-planner');
     }
@@ -12917,7 +12908,7 @@ function App() {
     window.addEventListener('popstate', handlePopState);
 
     if (!hasLoggedPlanOpen.current) {
-      logVisit('Plan Function');
+      logVisit('Route Planner');
       hasLoggedPlanOpen.current = true;
     }
 
@@ -13296,7 +13287,7 @@ function App() {
                         }`}>
                         <button
                           onClick={() => {
-                            pendingAddVisitTypeRef.current = 'Add Function';
+                            pendingAddVisitTypeRef.current = 'Suggest Spot';
                             setIsSuggestSpotInstructionsOpen(true);
                             setIsAddOpen(true);
                             setIsEngineOpen(false);
