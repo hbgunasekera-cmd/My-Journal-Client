@@ -7295,6 +7295,14 @@ export const VideoGallery =
           ? initialIndex
           : null
       );
+      const activeIndexRef = useRef(activeIndex);
+      const [autoPlaySelection, setAutoPlaySelection] = useState(false);
+      const [playRequestId, setPlayRequestId] = useState(0);
+
+      useEffect(() => {
+        activeIndexRef.current = activeIndex;
+      }, [activeIndex]);
+
       const safeActiveIndex = videoList.length > 0 && Number.isInteger(activeIndex)
         ? ((activeIndex % videoList.length) + videoList.length) % videoList.length
         : null;
@@ -7338,25 +7346,31 @@ export const VideoGallery =
       // Safe embed URL
       // -----------------------------------------------------------------
 
-      const embedUrl =
-        videoId
-          ? buildYouTubeEmbedUrl(
-            videoId,
-            {
-              autoplay: false,
-              rel: false
-            }
-          )
-          : null;
-
       const playerMountRef = useRef(null);
       const playerInstanceRef = useRef(null);
       const onVideoPlayRef = useRef(onVideoPlay);
       const [playerApiFailed, setPlayerApiFailed] = useState(false);
 
+      const selectVideo = useCallback((index) => {
+        const selectedVideo = videoList[index];
+        if (!selectedVideo) return;
+
+        setActiveIndex(index);
+        setAutoPlaySelection(true);
+        setPlayRequestId((requestId) => requestId + 1);
+        setPlayerApiFailed(false);
+        onVideoPlayRef.current?.(selectedVideo, index);
+      }, [videoList]);
+
       useEffect(() => {
         onVideoPlayRef.current = onVideoPlay;
       }, [onVideoPlay]);
+
+      useEffect(() => {
+        // Warm the player API while the playlist is open. The hub itself
+        // remains idle until the visitor selects a clip.
+        loadYouTubeIframeApi().catch(() => {});
+      }, []);
 
       useEffect(() => {
         if (!videoId || !playerMountRef.current) return undefined;
@@ -7373,7 +7387,7 @@ export const VideoGallery =
               host: "https://www.youtube-nocookie.com",
               videoId,
               playerVars: {
-                autoplay: 0,
+                autoplay: autoPlaySelection ? 1 : 0,
                 controls: 1,
                 playsinline: 1,
                 rel: 0,
@@ -7385,9 +7399,12 @@ export const VideoGallery =
                   if (iframe) {
                     iframe.className = "absolute inset-0 h-full w-full border-0";
                     iframe.title = currentVideoSEO?.seoTitle || currentVideoSEO?.title || "My Journal Video Player";
-                    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+                    iframe.allow = "autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
                     iframe.allowFullscreen = true;
                     iframe.referrerPolicy = "strict-origin-when-cross-origin";
+                  }
+                  if (autoPlaySelection) {
+                    event.target.playVideo?.();
                   }
                 },
                 onStateChange: (event) => {
@@ -7413,7 +7430,7 @@ export const VideoGallery =
             playerInstanceRef.current = null;
           }
         };
-      }, [currentVideo, currentVideoSEO?.seoTitle, currentVideoSEO?.title, safeActiveIndex, videoId]);
+      }, [autoPlaySelection, currentVideo, currentVideoSEO?.seoTitle, currentVideoSEO?.title, playRequestId, safeActiveIndex, videoId]);
 
 
       // -----------------------------------------------------------------
@@ -7538,11 +7555,11 @@ export const VideoGallery =
               event.key === "ArrowRight" &&
               videoList.length > 1
             ) {
-              setActiveIndex(
-                (previous) => Number.isInteger(previous)
-                  ? ((previous % videoList.length) + 1) % videoList.length
-                  : 0
-              );
+              const currentIndex = activeIndexRef.current;
+              const nextIndex = Number.isInteger(currentIndex)
+                ? ((currentIndex % videoList.length) + 1) % videoList.length
+                : 0;
+              selectVideo(nextIndex);
             }
 
 
@@ -7550,11 +7567,11 @@ export const VideoGallery =
               event.key === "ArrowLeft" &&
               videoList.length > 1
             ) {
-              setActiveIndex(
-                (previous) => Number.isInteger(previous)
-                  ? ((previous % videoList.length) - 1 + videoList.length) % videoList.length
-                  : videoList.length - 1
-              );
+              const currentIndex = activeIndexRef.current;
+              const previousIndex = Number.isInteger(currentIndex)
+                ? ((currentIndex % videoList.length) - 1 + videoList.length) % videoList.length
+                : videoList.length - 1;
+              selectVideo(previousIndex);
             }
           };
 
@@ -7605,6 +7622,7 @@ export const VideoGallery =
         handleClose,
         onClose,
         preserveCurrentPath,
+        selectVideo,
         videoList.length
       ]);
 
@@ -7911,7 +7929,7 @@ export const VideoGallery =
 
               <div className="relative w-full max-w-5xl aspect-video rounded-[2rem] overflow-hidden bg-black border border-white/10 shadow-2xl">
 
-                {videoId && embedUrl ? (
+                {videoId ? (
                   <div key={videoId} className="absolute inset-0">
                     {playerApiFailed ? (
                       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/70">
@@ -8038,9 +8056,7 @@ export const VideoGallery =
 
                           event.preventDefault();
 
-                          setActiveIndex(
-                            index
-                          );
+                          selectVideo(index);
                         }}
                         className="flex flex-1 min-w-0 items-start gap-3 text-left"
                         aria-current={
