@@ -4153,17 +4153,7 @@ export const logVisit = async (path = null) => {
 
     if (videoName) loggingPath = `Videos/${videoName}`;
 
-  // Video hub visits
-  } else if (
-    lowerPath === '/video gallery' ||
-    lowerPath === '/video hub' ||
-    lowerPath === '/videos' ||
-    lowerPath === '/video-gallery' ||
-    lowerPath.startsWith('/video-gallery/')
-  ) {
-    loggingPath = 'Video Hub';
-
-    // Add / suggest functions share one visit label.
+  // Add / suggest functions share one visit label.
   } else if (
     lowerPath === '/add function' ||
     lowerPath === '/add' ||
@@ -12487,8 +12477,6 @@ function App() {
     if (type === "videos") {
       if (!hasLoadedVideoLibrary) return;
 
-      logVisit('Video Hub');
-
       queueMicrotask(() => {
         setActiveVideo(null);
         setIsVideoDetailOpen(false);
@@ -13257,7 +13245,6 @@ function App() {
 
                           // Videos are already preloaded — open immediately
                           if (videoLibrary.length > 0) {
-                            logVisit('Video Hub');
                             setVideoGalleryInitialIndex(0);
                             setActiveVideos(videoLibrary);
                             return;
@@ -13267,7 +13254,6 @@ function App() {
                           const videos = await fetchVideoLibrary();
 
                           if (videos.length > 0) {
-                            logVisit('Video Hub');
                             setVideoGalleryInitialIndex(0);
                             setActiveVideos(videos);
                           } else {
