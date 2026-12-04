@@ -1616,6 +1616,59 @@ export const buildYouTubeEmbedUrl = (
   );
 };
 
+let youtubeIframeApiPromise = null;
+
+const loadYouTubeIframeApi = () => {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("YouTube player is unavailable outside the browser."));
+  }
+
+  if (window.YT?.Player) {
+    return Promise.resolve(window.YT);
+  }
+
+  if (youtubeIframeApiPromise) {
+    return youtubeIframeApiPromise;
+  }
+
+  youtubeIframeApiPromise = new Promise((resolve, reject) => {
+    const existingScript = document.querySelector(
+      'script[src="https://www.youtube.com/iframe_api"]'
+    );
+    const script = existingScript || document.createElement("script");
+    const previousReadyHandler = window.onYouTubeIframeAPIReady;
+    const timeout = window.setTimeout(() => {
+      reject(new Error("Timed out loading the YouTube player API."));
+    }, 15000);
+
+    window.onYouTubeIframeAPIReady = (...args) => {
+      if (typeof previousReadyHandler === "function") {
+        previousReadyHandler(...args);
+      }
+      window.clearTimeout(timeout);
+
+      if (window.YT?.Player) {
+        resolve(window.YT);
+      } else {
+        reject(new Error("YouTube player API loaded without a Player constructor."));
+      }
+    };
+
+    script.addEventListener("error", () => {
+      window.clearTimeout(timeout);
+      reject(new Error("Failed to load the YouTube player API."));
+    }, { once: true });
+
+    if (!existingScript) {
+      script.src = "https://www.youtube.com/iframe_api";
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  });
+
+  return youtubeIframeApiPromise;
+};
+
 // =======================================================================
 // 11E. AUTOMATIC VIDEO SEO
 // =======================================================================
@@ -7199,9 +7252,10 @@ export const VideoGallery =
   React.memo(
     ({
       videos,
-      initialIndex = 0,
+      initialIndex = null,
       onClose,
       onActiveVideoChange,
+      onVideoPlay,
       onShare,
       onLike,
       likes = {},
@@ -7237,23 +7291,22 @@ export const VideoGallery =
         activeIndex,
         setActiveIndex
       ] = useState(
-        Math.max(
-          0,
-          Number(initialIndex) || 0
-        )
+        Number.isInteger(initialIndex) && initialIndex >= 0
+          ? initialIndex
+          : null
       );
-
-
-      const safeActiveIndex = videoList.length > 0
-        ? activeIndex % videoList.length
-        : 0;
+      const safeActiveIndex = videoList.length > 0 && Number.isInteger(activeIndex)
+        ? ((activeIndex % videoList.length) + videoList.length) % videoList.length
+        : null;
 
 
       // -----------------------------------------------------------------
       // Current video
       // -----------------------------------------------------------------
 
-      const currentVideo = videoList[safeActiveIndex];
+      const currentVideo = Number.isInteger(activeIndex)
+        ? videoList[safeActiveIndex]
+        : null;
 
 
       // -----------------------------------------------------------------
@@ -7290,11 +7343,77 @@ export const VideoGallery =
           ? buildYouTubeEmbedUrl(
             videoId,
             {
-              autoplay: true,
+              autoplay: false,
               rel: false
             }
           )
           : null;
+
+      const playerMountRef = useRef(null);
+      const playerInstanceRef = useRef(null);
+      const onVideoPlayRef = useRef(onVideoPlay);
+      const [playerApiFailed, setPlayerApiFailed] = useState(false);
+
+      useEffect(() => {
+        onVideoPlayRef.current = onVideoPlay;
+      }, [onVideoPlay]);
+
+      useEffect(() => {
+        if (!videoId || !playerMountRef.current) return undefined;
+
+        let isDisposed = false;
+        setPlayerApiFailed(false);
+
+        loadYouTubeIframeApi()
+          .then((youtubeApi) => {
+            if (isDisposed || !playerMountRef.current) return;
+
+            const mount = playerMountRef.current;
+            playerInstanceRef.current = new youtubeApi.Player(mount, {
+              host: "https://www.youtube-nocookie.com",
+              videoId,
+              playerVars: {
+                autoplay: 0,
+                controls: 1,
+                playsinline: 1,
+                rel: 0,
+                origin: window.location.origin,
+              },
+              events: {
+                onReady: (event) => {
+                  const iframe = event.target.getIframe?.();
+                  if (iframe) {
+                    iframe.className = "absolute inset-0 h-full w-full border-0";
+                    iframe.title = currentVideoSEO?.seoTitle || currentVideoSEO?.title || "My Journal Video Player";
+                    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+                    iframe.allowFullscreen = true;
+                    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+                  }
+                },
+                onStateChange: (event) => {
+                  if (event.data === youtubeApi.PlayerState.PLAYING) {
+                    onVideoPlayRef.current?.(currentVideo, safeActiveIndex);
+                  }
+                },
+              },
+            });
+          })
+          .catch(() => {
+            if (!isDisposed) setPlayerApiFailed(true);
+          });
+
+        return () => {
+          isDisposed = true;
+          if (playerInstanceRef.current) {
+            try {
+              playerInstanceRef.current.destroy();
+            } catch {
+              // The API may have removed the iframe already.
+            }
+            playerInstanceRef.current = null;
+          }
+        };
+      }, [currentVideo, currentVideoSEO?.seoTitle, currentVideoSEO?.title, safeActiveIndex, videoId]);
 
 
       // -----------------------------------------------------------------
@@ -7416,25 +7535,25 @@ export const VideoGallery =
 
 
             if (
-              event.key ===
-              "ArrowRight" &&
+              event.key === "ArrowRight" &&
               videoList.length > 1
             ) {
               setActiveIndex(
-                (previous) =>
-                  ((previous % videoList.length) + 1) % videoList.length
+                (previous) => Number.isInteger(previous)
+                  ? ((previous % videoList.length) + 1) % videoList.length
+                  : 0
               );
             }
 
 
             if (
-              event.key ===
-              "ArrowLeft" &&
+              event.key === "ArrowLeft" &&
               videoList.length > 1
             ) {
               setActiveIndex(
-                (previous) =>
-                  ((previous % videoList.length) - 1 + videoList.length) % videoList.length
+                (previous) => Number.isInteger(previous)
+                  ? ((previous % videoList.length) - 1 + videoList.length) % videoList.length
+                  : videoList.length - 1
               );
             }
           };
@@ -7581,12 +7700,12 @@ export const VideoGallery =
                 items={[
                   { label: "My Journal", href: "/" },
                   { label: "Videos", href: "/videos" },
-                  {
+                  ...(currentVideo ? [{
                     label:
                       currentVideoSEO?.title ||
                       currentVideo?.title ||
                       "Video Clip",
-                  },
+                  }] : []),
                 ]}
               />
 
@@ -7595,10 +7714,9 @@ export const VideoGallery =
               </h3>
 
               <p className="text-[10px] text-indigo-400 font-bold uppercase">
-                {safeActiveIndex + 1}{" "}
-                of{" "}
-                {videoList.length}{" "}
-                Clips
+                {Number.isInteger(safeActiveIndex)
+                  ? `${safeActiveIndex + 1} of ${videoList.length} Clips`
+                  : `Select a clip · ${videoList.length} available`}
               </p>
 
             </div>
@@ -7793,22 +7911,28 @@ export const VideoGallery =
 
               <div className="relative w-full max-w-5xl aspect-video rounded-[2rem] overflow-hidden bg-black border border-white/10 shadow-2xl">
 
-                {videoId &&
-                  embedUrl ? (
-                  <iframe
-                    key={videoId}
-                    src={embedUrl}
-                    className="absolute top-0 left-0 w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    title={
-                      currentVideoSEO?.seoTitle ||
-                      currentVideoSEO?.title ||
-                      "My Journal Video Player"
-                    }
-                  />
-                ) : (
+                {videoId && embedUrl ? (
+                  <div key={videoId} className="absolute inset-0">
+                    {playerApiFailed ? (
+                      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/70">
+                        <p className="text-sm">The video player couldn’t load.</p>
+                        <button
+                          type="button"
+                          onClick={() => window.location.reload()}
+                          className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"
+                        >
+                          Reload page
+                        </button>
+                      </div>
+                    ) : (
+                      <div ref={playerMountRef} className="absolute inset-0 h-full w-full">
+                        <div className="flex h-full items-center justify-center text-sm text-white/60">
+                          Loading video player…
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : currentVideo ? (
                   <div className="flex flex-col items-center justify-center h-full text-white/50 text-sm px-6 text-center">
 
                     <span>
@@ -7822,6 +7946,11 @@ export const VideoGallery =
                       </span>
                     )}
 
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center text-white/60">
+                    <Play className="h-10 w-10 text-white/40" aria-hidden="true" />
+                    <p className="text-sm font-semibold">Choose a video from the playlist to start watching.</p>
                   </div>
                 )}
 
@@ -7868,9 +7997,7 @@ export const VideoGallery =
                     );
 
 
-                  const isActive =
-                    safeActiveIndex ===
-                    index;
+                  const isActive = Number.isInteger(safeActiveIndex) && safeActiveIndex === index;
 
 
                   const videoPageUrl =
@@ -10048,7 +10175,7 @@ function App() {
 
   const [activeVideo, setActiveVideo] = useState(null);
   const [isVideoDetailOpen, setIsVideoDetailOpen] = useState(false);
-  const [videoGalleryInitialIndex, setVideoGalleryInitialIndex] = useState(0);
+  const [videoGalleryInitialIndex, setVideoGalleryInitialIndex] = useState(null);
   const [hasLoadedVideoLibrary, setHasLoadedVideoLibrary] = useState(false);
 
   const isVideoDetailRoute =
@@ -10150,7 +10277,7 @@ function App() {
     setActiveVideos([]);
     setActiveVideo(null);
     setIsVideoDetailOpen(false);
-    setVideoGalleryInitialIndex(0);
+    setVideoGalleryInitialIndex(null);
     lastLoggedVideoVisitRef.current = null;
   }, []);
 
@@ -10158,7 +10285,7 @@ function App() {
     setActiveVideo(null);
     setIsVideoDetailOpen(false);
     setActiveVideos([]);
-    setVideoGalleryInitialIndex(0);
+    setVideoGalleryInitialIndex(null);
     lastLoggedVideoVisitRef.current = null;
   }, []);
 
@@ -10166,7 +10293,9 @@ function App() {
     setActiveVideo(video);
     setVideoGalleryInitialIndex(index);
     setIsVideoDetailOpen(true);
+  }, []);
 
+  const handleVideoPlay = useCallback((video, index) => {
     const visitKey = video?.id || video?.url;
     if (visitKey && lastLoggedVideoVisitRef.current !== visitKey) {
       lastLoggedVideoVisitRef.current = visitKey;
@@ -12480,7 +12609,7 @@ function App() {
       queueMicrotask(() => {
         setActiveVideo(null);
         setIsVideoDetailOpen(false);
-        setVideoGalleryInitialIndex(0);
+        setVideoGalleryInitialIndex(null);
         setActiveVideos(videoLibrary);
       });
 
@@ -12528,7 +12657,7 @@ function App() {
 
         setActiveVideo(null);
         setIsVideoDetailOpen(false);
-        setVideoGalleryInitialIndex(0);
+        setVideoGalleryInitialIndex(null);
         setActiveVideos(videoLibrary);
 
         hasHandledDeepLink.current = true;
@@ -13072,6 +13201,7 @@ function App() {
             preserveCurrentPath
             onClose={handleCloseDeepLinkedVideoGallery}
             onActiveVideoChange={handleActiveVideoChange}
+            onVideoPlay={handleVideoPlay}
             onShare={handleShareVideo}
             onLike={handleVideoLike}
             likes={likes}
@@ -13245,7 +13375,7 @@ function App() {
 
                           // Videos are already preloaded — open immediately
                           if (videoLibrary.length > 0) {
-                            setVideoGalleryInitialIndex(0);
+                            setVideoGalleryInitialIndex(null);
                             setActiveVideos(videoLibrary);
                             return;
                           }
@@ -13254,7 +13384,7 @@ function App() {
                           const videos = await fetchVideoLibrary();
 
                           if (videos.length > 0) {
-                            setVideoGalleryInitialIndex(0);
+                            setVideoGalleryInitialIndex(null);
                             setActiveVideos(videos);
                           } else {
                             console.warn("No active videos found in hub_videos.");
@@ -15708,6 +15838,7 @@ function App() {
               initialIndex={videoGalleryInitialIndex}
               onClose={handleCloseVideoGallery}
               onActiveVideoChange={handleActiveVideoChange}
+              onVideoPlay={handleVideoPlay}
               onShare={handleShareVideo}
               onLike={handleVideoLike}
               likes={likes}
