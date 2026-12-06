@@ -7457,12 +7457,19 @@ export const VideoGallery =
               window.location.pathname.replace(/\/+$/, "") || "/";
             const isIndividualVideoPath =
               /^\/videos\/[^/]+$/i.test(currentPath);
+            let waitForPopState = false;
 
-            if (currentPath === "/videos") {
+            if (currentPath === "/videos" || isIndividualVideoPath) {
+              const wasOpenedAsModal = Boolean(window.history.state?.modalOpen);
+
               if (
-                window.history.length >
-                1
+                !preserveCurrentPath &&
+                wasOpenedAsModal &&
+                window.history.length > 1
               ) {
+                // Close after navigation so the SEO synchronizer reads
+                // the destination path and restores its document title.
+                waitForPopState = true;
                 window.history.back();
               } else {
                 window.history.replaceState(
@@ -7473,15 +7480,10 @@ export const VideoGallery =
                   "/"
                 );
               }
-            } else if (preserveCurrentPath && isIndividualVideoPath) {
-              window.history.replaceState(
-                { modalOpen: false },
-                "",
-                "/"
-              );
             }
 
             if (
+              !waitForPopState &&
               typeof onClose ===
               "function"
             ) {
