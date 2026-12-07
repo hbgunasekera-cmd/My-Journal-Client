@@ -96,14 +96,24 @@ const isAbortError = (error) =>
   error?.code === 'ABORT_ERR' ||
   /\b(?:aborted|aborterror)\b/i.test(String(error?.message || ''));
 
+const isVisitTrackingRequest = (request) =>
+  request?.isSupabaseApi &&
+  /\/functions\/v1\/track-visit\/?$/i.test(request.requestUrl);
+
+// Visit tracking is best-effort analytics. A browser-level network failure or
+// timeout has no HTTP response to diagnose and does not affect the page, so it
+// should not create a client error record. HTTP responses remain reportable.
+const isNonCriticalVisitTrackingFailure = (errorType, request) =>
+  ['api_network_error', 'api_timeout'].includes(String(errorType || '').toLowerCase()) &&
+  isVisitTrackingRequest(request);
+
 const isSearchOrPreviewCrawler = (userAgent = null) => {
   const agent = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
   return /(?:bot|crawler|spider|slurp|preview|fetcher|webindexer)/i.test(agent || '');
 };
 
 const isCrawlerVisitRequest = (request, userAgent = null) =>
-  request?.isSupabaseApi &&
-  /\/functions\/v1\/track-visit\/?$/i.test(request.requestUrl) &&
+  isVisitTrackingRequest(request) &&
   isSearchOrPreviewCrawler(userAgent);
 
 const shouldReportClientError = (error, options = {}) => {
@@ -188,6 +198,7 @@ const isCriticalQueuedRow = (row) => {
       row?.context?.request_url || row?.source || '',
       { method: row?.context?.method || 'GET' },
     );
+    if (isNonCriticalVisitTrackingFailure(errorType, request)) return false;
     if (isCrawlerVisitRequest(request, row?.user_agent)) return false;
     if (!request.isApiRequest || request.isErrorLoggerRequest) return false;
     return errorType !== 'api_http_error' ||
@@ -340,6 +351,14 @@ export const reportClientError = (error, options = {}) => {
   if (typeof window === 'undefined') return;
   if (isKnownInjectedBrowserError(error)) return;
   if (!shouldReportClientError(error, options)) return;
+  const requestedErrorType = String(options.errorType || '').toLowerCase();
+  if (isNonCriticalVisitTrackingFailure(
+    requestedErrorType,
+    getRequestDetails(
+      options.context?.request_url || options.source || '',
+      { method: options.context?.method || 'GET' },
+    ),
+  )) return;
   if (!supabaseClient) {
     pendingClientErrors.push({ error, options });
     return;
