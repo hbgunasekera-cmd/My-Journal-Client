@@ -28,6 +28,7 @@ const firstHeaderValue = (...values: Array<string | null>) =>
 const getClientIp = (headers: Headers) =>
   firstHeaderValue(
     headers.get("cf-connecting-ip"),
+    headers.get("x-vercel-forwarded-for"),
     headers.get("x-real-ip"),
     headers.get("x-forwarded-for"),
   ) || "Unknown";

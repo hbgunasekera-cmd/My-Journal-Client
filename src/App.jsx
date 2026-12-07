@@ -3882,21 +3882,63 @@ const fetchVisitorMetadata = async () => {
   }
 
   if (!visitorMetadataPromise) {
-    visitorMetadataPromise = supabaseClient.functions
-      .invoke('track-visit', {
-        body: {
-          user_agent: navigator.userAgent || '',
-        },
-      })
-      .then(({ data, error }) => {
-        if (error) throw error;
-        if (data?.success !== true || data?.ignored) {
-          throw new Error(
-            'track-visit did not return visitor metadata. Deploy the metadata-only Supabase function.'
-          );
+    const requestSupabaseMetadata = async () => {
+      const { data, error } = await supabaseClient.functions.invoke('track-visit', {
+        body: { user_agent: navigator.userAgent || '' },
+      });
+      if (error) throw error;
+      if (data?.success !== true || data?.ignored) {
+        throw new Error('track-visit did not return visitor metadata.');
+      }
+      return data;
+    };
+
+    const requestVercelMetadata = async () => {
+      const response = await fetch('/api/visitor-metadata', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_agent: navigator.userAgent || '' }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (!response.ok) {
+        throw new Error(`Vercel visitor metadata endpoint returned HTTP ${response.status}.`);
+      }
+      const data = await response.json();
+      if (data?.success !== true) {
+        throw new Error('Vercel visitor metadata endpoint returned an invalid response.');
+      }
+      return data;
+    };
+
+    visitorMetadataPromise = requestVercelMetadata()
+      .then(async (vercelData) => {
+        const hasCompleteGeo = ['ip_address', 'country', 'region', 'city', 'user_agent']
+          .every((field) => typeof vercelData[field] === 'string' &&
+            vercelData[field].trim() && !/^unknown$/i.test(vercelData[field].trim()));
+        if (hasCompleteGeo) return vercelData;
+
+        // When Cloudflare/Vercel headers or the Vercel-side GeoIP lookup are
+        // incomplete, ask Supabase as a second independent metadata source.
+        try {
+          const supabaseData = await requestSupabaseMetadata();
+          const merged = { ...supabaseData, ...vercelData };
+          for (const field of ['ip_address', 'country', 'region', 'city', 'user_agent']) {
+            if (!merged[field] || /^unknown$/i.test(String(merged[field]).trim())) {
+              const fallbackValue = supabaseData[field];
+              if (typeof fallbackValue === 'string' &&
+                fallbackValue.trim() && !/^unknown$/i.test(fallbackValue.trim())) {
+                merged[field] = fallbackValue;
+              }
+            }
+          }
+          merged.metadata_source = `${vercelData.metadata_source || 'vercel'}+supabase-fallback`;
+          return merged;
+        } catch {
+          return vercelData;
         }
-        return data;
       })
+      .catch(requestSupabaseMetadata)
       .catch((error) => {
         visitorMetadataPromise = null;
         throw error;
