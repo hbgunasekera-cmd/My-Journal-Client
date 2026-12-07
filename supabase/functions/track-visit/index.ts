@@ -13,6 +13,20 @@ const UNKNOWN = "Unknown";
 const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const GEO_LOOKUP_TIMEOUT_MS = 2500;
 const geoCache = new Map<string, { data: GeoData; expiresAt: number }>();
+const US_REGION_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
+  CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
+  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
+  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
+  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont",
+  VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  DC: "District of Columbia", AS: "American Samoa", GU: "Guam", MP: "Northern Mariana Islands",
+  PR: "Puerto Rico", VI: "U.S. Virgin Islands",
+};
 
 const jsonResponse = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -40,10 +54,17 @@ const isPublicIp = (ip: string) =>
   !/^172\.(?:1[6-9]|2\d|3[01])\./.test(ip) &&
   !/^(?:::1|::|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe80:)/i.test(ip);
 
-const normalizeValue = (value: unknown) =>
-  typeof value === "string" && value.trim() && !/^unknown$/i.test(value.trim())
-    ? value.trim()
-    : UNKNOWN;
+const normalizeValue = (value: unknown) => {
+  if (typeof value !== "string" || !value.trim()) return UNKNOWN;
+  let decoded = value.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Preserve a provider value that is not fully URI-encoded.
+  }
+  decoded = decoded.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  return decoded && !/^unknown$/i.test(decoded) ? decoded : UNKNOWN;
+};
 
 const countryDisplayName = (country: string, countryCode?: string) => {
   const value = country.trim() || countryCode?.trim() || UNKNOWN;
@@ -65,6 +86,17 @@ const countryDisplayName = (country: string, countryCode?: string) => {
   }
 };
 
+const regionDisplayName = (value: unknown, country: string) => {
+  const region = normalizeValue(value);
+  if (region === UNKNOWN) return UNKNOWN;
+  const code = region.toUpperCase().replace(/^US[-_]/, "");
+  if (/^(?:US|UNITED STATES)$/i.test(country) && US_REGION_NAMES[code]) {
+    return US_REGION_NAMES[code];
+  }
+  // Do not store an ISO subdivision abbreviation as if it were a display name.
+  return /^[A-Z0-9]{1,3}$/.test(region) ? UNKNOWN : region;
+};
+
 const normalizeGeoResponse = (geo: Record<string, unknown> | null): GeoData => {
   if (!geo) return { country: UNKNOWN, region: UNKNOWN, city: UNKNOWN };
 
@@ -83,7 +115,10 @@ const normalizeGeoResponse = (geo: Record<string, unknown> | null): GeoData => {
       countryValue === UNKNOWN ? "" : countryValue,
       countryCode === UNKNOWN ? "" : countryCode,
     ),
-    region: normalizeValue(geo.region || geo.region_name || geo.regionName),
+    region: regionDisplayName(
+      geo.region || geo.region_name || geo.regionName,
+      countryValue === UNKNOWN ? countryCode : countryValue,
+    ),
     city: normalizeValue(geo.city),
   };
 };
@@ -139,16 +174,17 @@ const getGeoData = async (ip: string, headers: Headers): Promise<GeoData> => {
     headers.get("cf-region-code"),
     headers.get("x-vercel-ip-country-region"),
   );
+  const headerCountry = countryDisplayName(
+    firstHeaderValue(
+      headers.get("cf-ipcountry"),
+      headers.get("x-vercel-ip-country"),
+    ) || UNKNOWN,
+  );
   let geo: GeoData = {
-    country: countryDisplayName(
-      firstHeaderValue(
-        headers.get("cf-ipcountry"),
-        headers.get("x-vercel-ip-country"),
-      ) || UNKNOWN,
-    ),
+    country: headerCountry,
     // Prefer a human-readable region name; use region codes only if GeoIP
     // lookup cannot supply a name.
-    region: normalizeValue(headers.get("cf-region")),
+    region: regionDisplayName(headers.get("cf-region"), headerCountry),
     city: normalizeValue(firstHeaderValue(
       headers.get("cf-ipcity"),
       headers.get("x-vercel-ip-city"),
@@ -207,7 +243,7 @@ const getGeoData = async (ip: string, headers: Headers): Promise<GeoData> => {
   }
 
   if (geo.region === UNKNOWN && regionCodeFallback) {
-    geo.region = normalizeValue(regionCodeFallback);
+    geo.region = regionDisplayName(regionCodeFallback, geo.country);
   }
 
   return geo;
