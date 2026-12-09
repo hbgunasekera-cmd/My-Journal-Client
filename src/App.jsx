@@ -32,6 +32,10 @@ import { findRelatedTouristAttraction } from './utils/videoStructuredData.js';
 import { reportClientError } from './utils/clientErrorLogger.js';
 import { readLocalStorage, writeLocalStorage } from './utils/safeStorage.js';
 
+const INITIAL_ENTRY_UTM_SOURCE = typeof window !== 'undefined'
+  ? new URLSearchParams(window.location.search).get('utm_source') || ''
+  : '';
+
 // =======================================================================
 // 3. DRAG AND DROP ENGINE
 // =======================================================================
@@ -2976,6 +2980,7 @@ const SUPPORT_PAGE_METADATA = {
   description: 'Support My Journal, a personal travel journal documenting explored destinations across Sri Lanka through original photography and field guides.',
 };
 
+
 /**
  * Centralized SEO manager for My Journal.
  *
@@ -4208,7 +4213,7 @@ export const logVisit = async (path = null) => {
   // -------------------------------------------------------------------
 
   const utmSource = (
-    urlParams.get('utm_source') || ''
+    urlParams.get('utm_source') || INITIAL_ENTRY_UTM_SOURCE || ''
   ).toLowerCase();
 
   const rawPath =

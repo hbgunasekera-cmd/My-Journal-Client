@@ -37,6 +37,14 @@
   ],
   "rewrites": [
     {
+      "source": "/random",
+      "destination": "/api/random"
+    },
+    {
+      "source": "/random-qr",
+      "destination": "/api/random"
+    },
+    {
       "source": "/video-feed.xml",
       "destination": "/api/video-feed"
     },
