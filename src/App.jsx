@@ -145,6 +145,29 @@ function getGalleryPhotoPath(placeSlug, photoNumber) {
   return `/gallery/${encodeURIComponent(safeSlug)}/photo-${String(safePhotoNumber).padStart(2, "0")}.jpg`;
 }
 
+function getGalleryPhotoRenderUrl(imageUrl, renderMode) {
+  if (!imageUrl || !renderMode) return imageUrl;
+  const rawUrl = String(imageUrl);
+
+  try {
+    const parsedUrl = new URL(
+      rawUrl,
+      typeof window !== "undefined" ? window.location.origin : "https://www.myjournalview.com"
+    );
+    const isFirstPartyImageHost = /(^|\.)myjournalview\.com$/i.test(parsedUrl.hostname);
+    if (!/^\/gallery\/[^/]+\/photo-\d{2,4}\.jpg$/i.test(parsedUrl.pathname)) {
+      return imageUrl;
+    }
+
+    parsedUrl.searchParams.set("render", renderMode);
+    return rawUrl.startsWith("/") || isFirstPartyImageHost
+      ? `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`
+      : parsedUrl.href;
+  } catch {
+    return imageUrl;
+  }
+}
+
 function getGooglePhotoRouteKey(photo) {
   const source = getPhotoSource(photo);
   if (!source) return null;
@@ -5051,7 +5074,6 @@ export const PhotoGallery = React.memo(
       placeName
     ]);
 
-
     // ==========================================================
     // CANONICAL GALLERY PATH
     // ==========================================================
@@ -6115,7 +6137,7 @@ export const PhotoGallery = React.memo(
                   >
 
                     <img
-                      src={optimizedUrl}
+                      src={getGalleryPhotoRenderUrl(optimizedUrl, "display")}
                       className="w-full h-full object-cover select-none pointer-events-none"
                       loading={
                         index === 0
@@ -6183,12 +6205,12 @@ export const PhotoGallery = React.memo(
                   LIGHTBOX CONTROLS
               ================================================== */}
 
-              <div className="absolute top-6 right-6 flex gap-3 z-[12000]">
+              <div className="absolute top-6 right-6 flex gap-2 sm:gap-3 z-[12000]">
 
                 {/* PINTEREST */}
                 <button
                   type="button"
-                  className="w-12 h-12 flex items-center justify-center bg-white/10 hover:bg-[#E60023] text-white rounded-full transition-all shadow-lg"
+                  className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-white/10 hover:bg-[#E60023] text-white rounded-full transition-all shadow-lg"
                   onClick={(e) =>
                     handlePinterestSave(
                       e,
@@ -6220,7 +6242,7 @@ export const PhotoGallery = React.memo(
 
                 <button
                   type="button"
-                  className={`w-12 h-12 flex items-center justify-center rounded-full transition-all duration-300 ${isSlideshowActive
+                  className={`w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full transition-all duration-300 ${isSlideshowActive
                     ? "bg-indigo-600 text-white shadow-lg"
                     : "bg-white/10 text-white hover:bg-white/20"
                     }`}
@@ -6267,7 +6289,7 @@ export const PhotoGallery = React.memo(
 
                 <button
                   type="button"
-                  className="w-12 h-12 flex items-center justify-center bg-white/10 hover:bg-rose-500 text-white rounded-full transition-all"
+                  className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-white/10 hover:bg-rose-500 text-white rounded-full transition-all"
                   onClick={() => {
 
                     setActiveIndex(
@@ -6376,7 +6398,7 @@ export const PhotoGallery = React.memo(
                         activeIndex
                         ]
                       }
-                      src={
+                      src={getGalleryPhotoRenderUrl(
                         activeImageSEO?.optimizedUrl ||
                         (
                           typeof getOptimizedUrl ===
@@ -6391,8 +6413,9 @@ export const PhotoGallery = React.memo(
                             : normalizedPhotos[
                             activeIndex
                             ]
-                        )
-                      }
+                        ),
+                        "display"
+                      )}
                       className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl animate-in fade-in zoom-in-95 duration-500"
                       alt={
                         activeImageSEO?.alt ||
@@ -6419,25 +6442,7 @@ export const PhotoGallery = React.memo(
                      * over the fullscreen/lightbox image.
                      */}
 
-                    {/* =================================================
-                        WATERMARK
-                    ================================================== */}
-
-                    <div className="absolute bottom-6 right-6 pointer-events-none select-none">
-
-                      <div className="flex flex-col items-end drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
-
-                        <span className="text-[10px] md:text-xs font-light tracking-[0.4em] text-white/70 uppercase border-b border-white/30 pb-0.5">
-
-                          My Journal
-
-                        </span>
-
-                        <div className="w-4 h-[0.5px] bg-white/30 mt-0.5" />
-
-                      </div>
-
-                    </div>
+                    {/* The server response embeds one readable lower-right watermark. */}
 
                   </div>
 
@@ -13751,7 +13756,7 @@ function App() {
                           <img
                             src={import.meta.env.DEV
                               ? getOptimizedUrl(place.cover_photo_url, 400, 70)
-                              : getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0)}
+                              : getGalleryPhotoRenderUrl(getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0), "display")}
                             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                             loading={isPriority ? "eager" : "lazy"}
                             fetchPriority={isPriority ? "high" : "auto"}
@@ -14465,7 +14470,7 @@ function App() {
                     <img
                       src={import.meta.env.DEV
                         ? viewingArticle.cover_photo_url
-                        : getGalleryPhotoPath(getMediaSEOPlaceSlug(viewingArticle), 0)}
+                        : getGalleryPhotoRenderUrl(getGalleryPhotoPath(getMediaSEOPlaceSlug(viewingArticle), 0), "display")}
                       className="h-full w-full object-cover"
                       alt={getLocalizedValue(
                         viewingArticle,

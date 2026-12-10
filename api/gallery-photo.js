@@ -85,11 +85,16 @@ function optimizeSource(source) {
   return parsed;
 }
 
-function isImageRequest(req) {
-  const forceImage = Array.isArray(req.query?.render)
+function getRenderMode(req) {
+  const requestedMode = Array.isArray(req.query?.render)
     ? req.query.render[0]
     : req.query?.render;
-  if (String(forceImage || "").toLowerCase() === "image") return true;
+  return String(requestedMode || "").trim().toLowerCase();
+}
+
+function isImageRequest(req) {
+  const renderMode = getRenderMode(req);
+  if (["image", "download", "copy"].includes(renderMode)) return true;
   const destination = String(req.headers?.["sec-fetch-dest"] || "").toLowerCase();
   if (destination) return destination === "image";
   const accept = String(req.headers?.accept || "").trim().toLowerCase();
@@ -122,25 +127,16 @@ async function addWatermark(imageBytes) {
 
   const width = info.width;
   const height = info.height;
-  const fontSize = Math.max(20, Math.round(width * 0.035));
-  const smallFontSize = Math.round(fontSize * 0.55);
-  const padding = Math.round(width * 0.035);
-  const labelWidth = Math.min(Math.round(width * 0.62), 420);
-  const labelHeight = Math.round(fontSize * 2.25);
+  const fontSize = Math.min(72, Math.max(18, Math.round(width * 0.045)));
+  const padding = Math.max(8, Math.round(fontSize * 0.38));
+  const labelWidth = Math.min(Math.round(width * 0.7), Math.round(fontSize * 8.8));
+  const labelHeight = Math.round(fontSize * 1.8);
   const labelX = width - labelWidth - padding;
   const labelY = height - labelHeight - padding;
   const mark = "MY JOURNAL";
-  const domain = "myjournalview.com";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-    <defs>
-      <pattern id="mark" width="${Math.max(300, width * 0.34)}" height="${Math.max(180, width * 0.22)}" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
-        <text x="12" y="${fontSize}" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="700" letter-spacing="2" fill="#fff" fill-opacity="0.25" stroke="#000" stroke-opacity="0.18" stroke-width="1">${escapeXmlAttribute(mark)}</text>
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#mark)" />
-    <rect x="${labelX}" y="${labelY}" width="${labelWidth}" height="${labelHeight}" rx="${Math.round(fontSize * 0.28)}" fill="#07111f" fill-opacity="0.72" />
-    <text x="${labelX + padding * 0.45}" y="${labelY + fontSize * 0.95}" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize * 0.78}" font-weight="700" letter-spacing="1.4" fill="#fff">${escapeXmlAttribute(mark)}</text>
-    <text x="${labelX + padding * 0.45}" y="${labelY + fontSize * 1.72}" font-family="Arial, Helvetica, sans-serif" font-size="${smallFontSize}" font-weight="500" fill="#fff" fill-opacity="0.92">${escapeXmlAttribute(domain)}</text>
+    <rect x="${labelX}" y="${labelY}" width="${labelWidth}" height="${labelHeight}" rx="${Math.round(fontSize * 0.28)}" fill="#07111f" fill-opacity="0.78" />
+    <text x="${labelX + labelWidth / 2}" y="${labelY + labelHeight / 2}" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="${fontSize * 0.78}" font-weight="700" letter-spacing="1.5" fill="#fff">${escapeXmlAttribute(mark)}</text>
   </svg>`;
 
   return sharp(resizedImage)
@@ -171,6 +167,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    const renderMode = getRenderMode(req);
+    // All first-party image responses, including display, copy, and download
+    // requests, carry the same single readable mark.
     const place = await loadPlace(slug);
     const photos = Array.isArray(place?.album_photos) ? place.album_photos : [];
     const source = photoNumber === 0
@@ -215,10 +214,16 @@ export default async function handler(req, res) {
       return res.status(413).end("Gallery image is too large.");
     }
     const imageBytes = await addWatermark(upstreamBytes);
+    const attachmentName = `${slug}-photo-${String(photoNumber).padStart(2, "0")}.jpg`;
 
     res.setHeader("Content-Type", "image/jpeg");
     res.setHeader("Content-Length", String(imageBytes.byteLength));
-    res.setHeader("Content-Disposition", `inline; filename="photo-${String(photoNumber).padStart(2, "0")}.jpg"`);
+    res.setHeader(
+      "Content-Disposition",
+      renderMode === "download"
+        ? `attachment; filename="${attachmentName}"`
+        : `inline; filename="${attachmentName}"`
+    );
     res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400");
     res.setHeader("X-Image-Watermarked", "true");
     return method === "HEAD" ? res.status(200).end() : res.status(200).send(imageBytes);
