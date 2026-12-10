@@ -58,7 +58,7 @@
     },
     {
       "source": "/article-sitemap.xml",
-      "destination": "/api/article-sitemap"
+      "destination": "/api/sitemap?type=articles"
     },
     {
       "source": "/page-sitemap.xml",
