@@ -105,47 +105,6 @@ function galleryPageUrl(slug, photoNumber) {
   return `/gallery/${encodeURIComponent(slug)}?photo=${Math.max(1, photoNumber)}`;
 }
 
-const WATERMARK_GLYPHS = {
-  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-  Y: ["10001", "01010", "00100", "00100", "00100", "00100", "00100"],
-  J: ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
-  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-};
-
-function buildPixelWordmark(mark, x, y, cellSize) {
-  const rects = [];
-  let cursorX = x;
-
-  for (const character of mark) {
-    if (character === " ") {
-      cursorX += cellSize * 4;
-      continue;
-    }
-
-    const glyph = WATERMARK_GLYPHS[character];
-    if (!glyph) continue;
-
-    glyph.forEach((row, rowIndex) => {
-      [...row].forEach((pixel, columnIndex) => {
-        if (pixel === "1") {
-          rects.push(
-            `<rect x="${cursorX + columnIndex * cellSize}" y="${y + rowIndex * cellSize}" width="${cellSize}" height="${cellSize}" />`
-          );
-        }
-      });
-    });
-
-    cursorX += cellSize * 6;
-  }
-
-  return rects.join("");
-}
-
 async function addWatermark(imageBytes) {
   const { data: resizedImage, info } = await sharp(imageBytes, {
     failOn: "none",
@@ -158,24 +117,21 @@ async function addWatermark(imageBytes) {
 
   const width = info.width;
   const height = info.height;
-  // Scale to both dimensions. The previous 24px minimum caused the mark to
-  // overflow its plaque on small images (and look like unreadable blocks).
-  const fontSize = Math.min(72, Math.max(8, Math.round(Math.min(width * 0.1, height * 0.16))));
-  const cellSize = fontSize / 8;
-  const textWidth = cellSize * 58;
-  const textHeight = cellSize * 7;
+  // Keep the wordmark discreet, with bounds based on both image dimensions.
+  const fontSize = Math.max(6, Math.round(Math.min(width * 0.042, height * 0.058, 42)));
+  const textWidth = fontSize * 5.9;
+  const textHeight = fontSize;
   const padding = Math.max(2, Math.round(fontSize * 0.2));
-  const labelWidth = Math.min(width - padding * 2, Math.ceil(textWidth + padding * 2));
-  const labelHeight = Math.min(height - padding * 2, Math.ceil(textHeight + padding * 2));
-  const labelX = width - labelWidth - padding;
-  const labelY = height - labelHeight - padding;
-  const mark = "MY JOURNAL";
-  const textX = labelX + (labelWidth - textWidth) / 2;
-  const textY = labelY + (labelHeight - textHeight) / 2;
-  const wordmark = buildPixelWordmark(mark, textX, textY, cellSize);
+  const inset = Math.max(2, Math.round(Math.min(width, height) * 0.012));
+  const labelWidth = Math.min(width - inset * 2, Math.ceil(textWidth + padding * 2));
+  const labelHeight = Math.min(height - inset * 2, Math.ceil(textHeight + padding * 2));
+  const labelX = width - labelWidth - inset;
+  const labelY = height - labelHeight - inset;
+  const textX = labelX + labelWidth / 2;
+  const textY = labelY + labelHeight / 2;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-    <rect x="${labelX}" y="${labelY}" width="${labelWidth}" height="${labelHeight}" rx="${Math.round(fontSize * 0.28)}" fill="#07111f" fill-opacity="0.78" />
-    <g fill="#fff" shape-rendering="crispEdges">${wordmark}</g>
+    <rect x="${labelX}" y="${labelY}" width="${labelWidth}" height="${labelHeight}" rx="${Math.round(labelHeight / 2)}" fill="#07111f" fill-opacity="0.48" stroke="#fff" stroke-opacity="0.2" stroke-width="0.8" />
+    <text x="${textX}" y="${textY}" dominant-baseline="central" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="600" letter-spacing="${Math.max(0.2, fontSize * 0.035)}" fill="#fff">My Journal</text>
   </svg>`;
 
   return sharp(resizedImage)
