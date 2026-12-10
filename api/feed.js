@@ -61,15 +61,6 @@ function cdata(value) {
   return `<![CDATA[${String(value ?? "").replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
 }
 
-function absoluteHttpUrl(value) {
-  try {
-    const parsed = new URL(String(value || ""));
-    return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
-  } catch {
-    return "";
-  }
-}
-
 function extractArticleText(article) {
   if (typeof article === "string") return article;
   if (!article || typeof article !== "object" || Array.isArray(article)) return "";
@@ -117,7 +108,9 @@ export default async function handler(req, res) {
       if (!slug) return "";
 
       const rawUrl = `${siteOrigin}/gallery/${encodeURIComponent(slug)}`;
-      const safeImageUrl = absoluteHttpUrl(place.cover_photo_url);
+      const safeImageUrl = place.cover_photo_url
+        ? `${siteOrigin}/gallery/${encodeURIComponent(slug)}/photo-00.jpg?render=image`
+        : "";
       const articleText = extractArticleText(place.ai_article);
       const firstParagraph = articleText.split(/\r?\n(?:\s*\r?\n)?/)[0]?.trim() ||
         "Explore this hidden gem in Sri Lanka.";

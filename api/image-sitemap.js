@@ -36,6 +36,27 @@ function formatDateOnly(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
+function getPhotoSource(photo) {
+  if (typeof photo === "string") return photo.trim();
+  return String(photo?.url || photo?.src || photo?.image_url || "").trim();
+}
+
+function isSupportedImageSource(photo) {
+  const source = getPhotoSource(photo);
+  if (!source) return false;
+  try {
+    const url = new URL(source);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && (
+      host === "googleusercontent.com" ||
+      host.endsWith(".googleusercontent.com") ||
+      host.endsWith(".supabase.co")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -73,9 +94,7 @@ export default async function handler(req, res) {
       const from = page * PAGE_SIZE;
       const { data, error } = await supabase
         .from("travel_bucket_list")
-        // Intentionally omit cover_photo_url and album_photos: this sitemap
-        // advertises gallery pages without publishing a scrape-ready image list.
-        .select("id, slug, place_name, created_at")
+        .select("id, slug, place_name, created_at, album_photos")
         .in("status", completedStatuses)
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -96,11 +115,20 @@ export default async function handler(req, res) {
       const slug = generateSlug(place.slug || place.place_name);
       if (!slug || slugCounts.get(slug) !== 1) return [];
       const lastMod = formatDateOnly(place.created_at);
-      return [`<url><loc>${escapeXml(`${baseUrl}/gallery/${slug}`)}</loc>${lastMod ? `<lastmod>${lastMod}</lastmod>` : ""}</url>`];
+      const photos = Array.isArray(place.album_photos) ? place.album_photos : [];
+      const imageEntries = photos.flatMap((photo, index) => {
+        if (!isSupportedImageSource(photo)) return [];
+        const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg`;
+        const record = photo && typeof photo === "object" ? photo : {};
+        const title = record.title || record.alt || record.alt_text || `${place.place_name || "Sri Lanka destination"} photo ${index + 1}`;
+        const caption = record.caption || record.description || "";
+        return [`<image:image><image:loc>${escapeXml(imagePath)}</image:loc><image:title>${escapeXml(title)}</image:title>${caption ? `<image:caption>${escapeXml(caption)}</image:caption>` : ""}</image:image>`];
+      }).join("");
+      return [`<url><loc>${escapeXml(`${baseUrl}/gallery/${slug}`)}</loc>${lastMod ? `<lastmod>${lastMod}</lastmod>` : ""}${imageEntries}</url>`];
     });
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls.map((url) => `  ${url}`).join("\n")}
 </urlset>`;
 

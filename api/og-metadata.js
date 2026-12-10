@@ -470,11 +470,6 @@ export default async function handler(req, res) {
     : generateSlug(decodedSlug);
   const userAgent = String(req.headers?.["user-agent"] || "");
   const isCrawler = CRAWLER_USER_AGENT.test(userAgent);
-  if (galleryRoute && isCrawler) {
-    // Keep the gallery page and its single social-preview image discoverable,
-    // but do not publish the full album in crawler HTML or structured data.
-    res.setHeader("X-Robots-Tag", "noimageindex");
-  }
   let canonicalUrl = videoGallery
     ? `${baseUrl}/videos`
     : `${baseUrl}/${pathType}/${encodeURIComponent(cleanSlug)}`;
@@ -716,15 +711,22 @@ export default async function handler(req, res) {
         description = buildLocationMetaDescription(place, { isGallery: gallery });
         articleContentHtml = renderArticleContent(article);
         const heroImageSource = getLocationHeroImageSource(place);
-        imageUrl = heroImageSource ? socialImageUrl(heroImageSource, "") : "";
+        imageUrl = heroImageSource
+          ? `${baseUrl}/gallery/${generateSlug(place.slug || placeName)}/photo-00.jpg?render=image`
+          : "";
         galleryImages = gallery && isCrawler
           ? []
           : Array.isArray(place.album_photos)
           ? place.album_photos.slice(0, 50)
             .map((photo, index) => {
               const photoRecord = photo && typeof photo === "object" ? photo : {};
-              const url = socialImageUrl(photo, "");
-              if (!url) return null;
+              // Validate the stored source without publishing it. Structured
+              // data must point at the same first-party, watermarked image
+              // route used by the gallery and image sitemap.
+              if (!socialImageUrl(photo, "")) return null;
+              const photoSlug = generateSlug(place.slug || placeName);
+              if (!photoSlug) return null;
+              const url = `${baseUrl}/gallery/${encodeURIComponent(photoSlug)}/photo-${String(index + 1).padStart(2, "0")}.jpg?render=image`;
               const alt = cleanText(
                 photoRecord.alt || photoRecord.alt_text || photoRecord.title || `${placeName} landscape photo ${index + 1}`,
               );
@@ -764,8 +766,6 @@ export default async function handler(req, res) {
     const safeCanonicalUrl = escapeHtml(canonicalUrl);
     const robotsTag = isNotFound
       ? '<meta name="robots" content="noindex, follow" />'
-      : galleryRoute && isCrawler
-        ? '<meta name="robots" content="index, follow, noimageindex" />'
       : '<meta name="robots" content="index, follow, max-image-preview:large" />';
     const openGraphType = videoId ? "video.other" : placeRoute ? "article" : "website";
     const videoTags = videoId

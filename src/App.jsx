@@ -135,6 +135,16 @@ function getPhotoSource(photo) {
   return String(photo?.url || photo?.src || photo?.image_url || "").trim();
 }
 
+function getGalleryPhotoPath(placeSlug, photoNumber) {
+  const safeSlug = String(placeSlug || "").trim().replace(/^\/+|\/+$/g, "");
+  const requestedPhotoNumber = Number(photoNumber);
+  const safePhotoNumber = Number.isFinite(requestedPhotoNumber)
+    ? Math.max(0, Math.floor(requestedPhotoNumber))
+    : 1;
+  if (!safeSlug) return "";
+  return `/gallery/${encodeURIComponent(safeSlug)}/photo-${String(safePhotoNumber).padStart(2, "0")}.jpg`;
+}
+
 function getGooglePhotoRouteKey(photo) {
   const source = getPhotoSource(photo);
   if (!source) return null;
@@ -1344,12 +1354,15 @@ export const buildAutomaticImageSEO = (
   // Optimized image URL
   // ---------------------------------------------------------------------
 
-  const optimizedUrl =
-    getOptimizedUrl(
-      imageUrl,
-      1200,
-      82
-    );
+  const firstPartyPhotoUrl = getGalleryPhotoPath(placeSlug, imageNumber);
+  const existingGalleryPhotoPath = String(imageUrl).match(/^\/gallery\/[a-z0-9%-]+\/photo-\d{2,4}\.jpg(?:\?.*)?$/i)?.[0]?.split("?")[0];
+  const optimizedUrl = import.meta.env.DEV
+    ? getOptimizedUrl(imageUrl, 1200, 82)
+    : existingGalleryPhotoPath
+      ? new URL(existingGalleryPhotoPath, "https://www.myjournalview.com").href
+      : firstPartyPhotoUrl
+        ? new URL(firstPartyPhotoUrl, "https://www.myjournalview.com").href
+      : getOptimizedUrl(imageUrl, 1200, 82);
 
   // ---------------------------------------------------------------------
   // Crawlable gallery URL
@@ -1359,8 +1372,8 @@ export const buildAutomaticImageSEO = (
     `https://www.myjournalview.com/gallery/${placeSlug}`;
 
   return {
-    url: imageUrl,
-    contentUrl: imageUrl,
+    url: optimizedUrl,
+    contentUrl: optimizedUrl,
     optimizedUrl,
     title,
     name: title,
@@ -1402,27 +1415,15 @@ export const buildAutomaticImageCollectionSEO = (
     return [];
   }
 
-  const uniquePhotos = [
-    ...new Set(
-      photos
-        .filter(Boolean)
-        .map((photo) => {
-          if (typeof photo === "string") {
-            return photo;
-          }
+  const normalizedPhotos = photos
+    .filter(Boolean)
+    .map((photo) => {
+      if (typeof photo === "string") return photo;
+      return photo?.url || photo?.src || photo?.image_url || "";
+    })
+    .filter(Boolean);
 
-          return (
-            photo?.url ||
-            photo?.src ||
-            photo?.image_url ||
-            ""
-          );
-        })
-        .filter(Boolean)
-    )
-  ];
-
-  return uniquePhotos
+  return normalizedPhotos
     .map((url, index) =>
       buildAutomaticImageSEO(
         url,
@@ -2661,6 +2662,7 @@ export const injectJSONLDSchema = (
       },
 
       primaryImageOfPage:
+        automaticImages[0]?.optimizedUrl ||
         place.cover_photo_url ||
         `${BASE_URL}/my-journal-logo.png`,
 
@@ -2908,7 +2910,9 @@ export const injectJSONLDSchema = (
     },
 
     image:
-      place.cover_photo_url ||
+      (import.meta.env.DEV
+        ? place.cover_photo_url
+        : getGalleryPhotoPath(slug, 0)) ||
       `${BASE_URL}/my-journal-logo.png`,
 
     ...(locality
@@ -3277,10 +3281,15 @@ export const updateSEO = (
 
     const heroImageSource = getLocationHeroImageSource(place);
     const optimizedHeroImage = heroImageSource
-      ? getOptimizedUrl(heroImageSource, 1200, 82)
+      ? import.meta.env.DEV
+        ? getOptimizedUrl(heroImageSource, 1200, 82)
+        : getGalleryPhotoPath(slug, 0)
       : "";
-    imageUrl = optimizedHeroImage
-      ? new URL(optimizedHeroImage, `${BASE_URL}/`).href
+    const socialHeroImage = optimizedHeroImage.startsWith("/gallery/")
+      ? `${optimizedHeroImage}?render=image`
+      : optimizedHeroImage;
+    imageUrl = socialHeroImage
+      ? new URL(socialHeroImage, `${BASE_URL}/`).href
       : "";
   }
 
@@ -10762,35 +10771,68 @@ function App() {
   // ---------------------------------------------------------------------------
   const fetchPlaces = useCallback(async () => {
     try {
+      const placeFields = [
+        "id",
+        "created_at",
+        "slug",
+        "place_name",
+        "locality",
+        "category",
+        "status",
+        "latitude",
+        "longitude",
+        "google_maps_url",
+        "restriction_level",
+        "governing_org",
+        "ai_article_preview:ai_article->story",
+      ];
+      if (import.meta.env.DEV) {
+        placeFields.push("cover_photo_url", "album_photos");
+      }
+
       const { data, error } = await supabaseClient
         .from('travel_bucket_list')
-        .select(`
-        id, 
-        created_at,
-        slug,
-        place_name,
-        locality, 
-        category, 
-        status, 
-        cover_photo_url, 
-        latitude, 
-        longitude, 
-        google_maps_url, 
-        album_photos,
-        restriction_level,
-        governing_org,
-        ai_article_preview:ai_article->story 
-      `)
+        .select(placeFields.join(", "))
         .order('created_at', { ascending: false });
 
       if (error) throw error;
 
-      const optimizedData = data.map(p => ({
-        ...p,
-        restriction_level: p.restriction_level || 'Open',
-        hasArticle: !!p.ai_article_preview,
-        ai_article: p.ai_article_preview ? { story: p.ai_article_preview.substring(0, 100) } : null
-      }));
+      let galleryManifestById = new Map();
+      if (!import.meta.env.DEV) {
+        const manifestResponse = await fetch("/api/gallery-manifest", {
+          headers: { Accept: "application/json" },
+        });
+        if (!manifestResponse.ok) {
+          throw new Error(`Gallery image manifest request failed (${manifestResponse.status}).`);
+        }
+        const manifest = await manifestResponse.json();
+        galleryManifestById = new Map(
+          (Array.isArray(manifest?.locations) ? manifest.locations : [])
+            .map((location) => [location.id, location]),
+        );
+      }
+
+      const optimizedData = data.map((p) => {
+        const mediaSlug = getMediaSEOPlaceSlug(p);
+        const imageManifest = galleryManifestById.get(p.id);
+        const albumPhotos = import.meta.env.DEV
+          ? p.album_photos || []
+          : (imageManifest?.photos || []).map((url) => ({ url }));
+        const coverPhotoUrl = import.meta.env.DEV
+          ? p.cover_photo_url || null
+          : imageManifest?.hasCover
+            ? getGalleryPhotoPath(mediaSlug, 0)
+            : imageManifest?.photos?.[0] || null;
+
+        return {
+          ...p,
+          cover_photo_url: coverPhotoUrl,
+          album_photos: albumPhotos,
+          restriction_level: p.restriction_level || 'Open',
+          hasArticle: !!p.ai_article_preview,
+          ai_article: p.ai_article_preview ? { story: p.ai_article_preview.substring(0, 100) } : null,
+        };
+      });
 
       setPlaces(optimizedData);
     } catch (err) {
@@ -12520,6 +12562,10 @@ function App() {
     const galleryMatch = pathname.match(
       /^\/gallery\/([^/]+)$/i
     );
+    const galleryPhotoNumber = new URLSearchParams(window.location.search).get("photo");
+    const requestedGalleryPhoto = /^\d{1,4}$/.test(String(galleryPhotoNumber || ""))
+      ? Number(galleryPhotoNumber)
+      : null;
 
     const videoMatch = pathname.match(
       /^\/videos\/([^/]+)$/i
@@ -12561,6 +12607,7 @@ function App() {
       pendingRouteRef.current = {
         type: "gallery",
         slug: safeDecodeURIComponent(galleryMatch[1]),
+        photoNumber: requestedGalleryPhoto,
       };
     } else if (videoMatch?.[1]) {
       // Direct Individual Video URL:
@@ -12665,7 +12712,7 @@ function App() {
   useEffect(() => {
     if (hasHandledDeepLink.current) return;
 
-    const { type, slug, photoKey } =
+    const { type, slug, photoKey, photoNumber } =
       pendingRouteRef.current || {};
 
     if (!type) return;
@@ -12856,6 +12903,22 @@ function App() {
             canonicalGalleryPath
           );
         }
+        const galleryPhotos = Array.isArray(targetPlace.album_photos)
+          ? targetPlace.album_photos
+          : [];
+        const selectedPhoto = Number.isInteger(photoNumber) && photoNumber > 0
+          ? import.meta.env.DEV
+            ? galleryPhotos[photoNumber - 1]
+            : galleryPhotos.find((photo) =>
+              getPhotoSource(photo) === getGalleryPhotoPath(
+                getMediaSEOPlaceSlug(targetPlace),
+                photoNumber,
+              )
+            ) || null
+          : null;
+        setInitialGalleryImage(selectedPhoto
+          ? { placeId: targetPlace.id, url: getPhotoSource(selectedPhoto) }
+          : null);
         setActiveId(targetPlace.id);
       } else if (type === "place") {
         handleOpenArticle(targetPlace);
@@ -13686,7 +13749,9 @@ function App() {
                       >
                         {place.cover_photo_url && (
                           <img
-                            src={getOptimizedUrl(place.cover_photo_url, 400, 70)}
+                            src={import.meta.env.DEV
+                              ? getOptimizedUrl(place.cover_photo_url, 400, 70)
+                              : getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0)}
                             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                             loading={isPriority ? "eager" : "lazy"}
                             fetchPriority={isPriority ? "high" : "auto"}
@@ -14398,7 +14463,9 @@ function App() {
                   {/* Header Image */}
                   <div className="relative h-48 w-full shrink-0">
                     <img
-                      src={viewingArticle.cover_photo_url}
+                      src={import.meta.env.DEV
+                        ? viewingArticle.cover_photo_url
+                        : getGalleryPhotoPath(getMediaSEOPlaceSlug(viewingArticle), 0)}
                       className="h-full w-full object-cover"
                       alt={getLocalizedValue(
                         viewingArticle,

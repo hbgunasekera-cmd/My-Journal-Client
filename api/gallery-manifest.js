@@ -1,0 +1,100 @@
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseServerConfig } from "../server/supabase-config.js";
+
+const PAGE_SIZE = 1000;
+
+function generateSlug(value) {
+  if (!value) return "";
+  return String(value)
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[–—]/g, "-")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function getPhotoSource(photo) {
+  if (typeof photo === "string") return photo.trim();
+  return String(photo?.url || photo?.src || photo?.image_url || "").trim();
+}
+
+function isSupportedImageSource(photo) {
+  const source = getPhotoSource(photo);
+  if (!source) return false;
+  try {
+    const url = new URL(source);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && (
+      host === "googleusercontent.com" ||
+      host.endsWith(".googleusercontent.com") ||
+      host.endsWith(".supabase.co")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).end("Method Not Allowed");
+  }
+
+  const { supabaseUrl, supabaseKey } = getSupabaseServerConfig();
+  if (!supabaseUrl || !supabaseKey) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(503).json({ error: "Gallery image manifest service is unavailable." });
+  }
+
+  try {
+    const supabase = createClient(supabaseUrl, supabaseKey);
+    const rows = [];
+    for (let page = 0; ; page += 1) {
+      const from = page * PAGE_SIZE;
+      const { data, error } = await supabase
+        .from("travel_bucket_list")
+        .select("id,slug,place_name,cover_photo_url,album_photos")
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      if (!data?.length) break;
+      rows.push(...data);
+      if (data.length < PAGE_SIZE) break;
+    }
+
+    const slugCounts = new Map();
+    for (const row of rows) {
+      const slug = generateSlug(row.slug || row.place_name);
+      if (slug) slugCounts.set(slug, (slugCounts.get(slug) || 0) + 1);
+    }
+
+    const locations = rows.flatMap((row) => {
+      const slug = generateSlug(row.slug || row.place_name);
+      if (!slug || slugCounts.get(slug) !== 1) return [];
+      const photos = Array.isArray(row.album_photos) ? row.album_photos : [];
+      const photoUrls = photos.flatMap((photo, index) => (
+        isSupportedImageSource(photo)
+          ? [`/gallery/${encodeURIComponent(slug)}/photo-${String(index + 1).padStart(2, "0")}.jpg`]
+          : []
+      ));
+      return [{
+        id: row.id,
+        hasCover: isSupportedImageSource(row.cover_photo_url),
+        photos: photoUrls,
+      }];
+    });
+
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=900");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.status(200).json({ locations });
+  } catch (error) {
+    console.error("Gallery image manifest failed:", error);
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(500).json({ error: "Gallery image manifest could not be loaded." });
+  }
+}

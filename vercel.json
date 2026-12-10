@@ -37,6 +37,10 @@
   ],
   "rewrites": [
     {
+      "source": "/gallery/:slug/:filename",
+      "destination": "/api/gallery-photo?slug=:slug&filename=:filename"
+    },
+    {
       "source": "/random",
       "destination": "/api/random"
     },
