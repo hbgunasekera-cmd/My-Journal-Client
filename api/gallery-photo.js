@@ -120,7 +120,14 @@ async function addWatermark(imageBytes) {
   const height = info.height;
   // Use a font-rendered wordmark asset so serverless hosts without system
   // fonts still produce readable text. Keep it understated and letter-spaced.
-  const watermarkWidth = Math.max(1, Math.round(width * 0.2));
+  // Landscape photos are usually displayed at the same height as a portrait
+  // photo in the lightbox, so size their mark from image height rather than
+  // width. This keeps the apparent wordmark size consistent across orientation.
+  const watermarkWidth = Math.max(1, Math.round(
+    width > height
+      ? height * (9 / 16) * 0.2
+      : width * 0.2
+  ));
   const { data: watermark, info: watermarkInfo } = await sharp(WATERMARK_WORDMARK_PNG)
     .resize({ width: watermarkWidth })
     .png()
