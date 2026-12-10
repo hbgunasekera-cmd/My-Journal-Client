@@ -160,6 +160,9 @@ function getGalleryPhotoRenderUrl(imageUrl, renderMode) {
     }
 
     parsedUrl.searchParams.set("render", renderMode);
+    // Bump the image URL when the watermark renderer changes so browsers and
+    // the CDN do not keep showing an older cached watermark.
+    parsedUrl.searchParams.set("wm", "2");
     return rawUrl.startsWith("/") || isFirstPartyImageHost
       ? `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`
       : parsedUrl.href;

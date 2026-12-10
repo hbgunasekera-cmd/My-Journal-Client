@@ -158,16 +158,18 @@ async function addWatermark(imageBytes) {
 
   const width = info.width;
   const height = info.height;
-  const fontSize = Math.min(72, Math.max(24, Math.round(width * 0.055)));
-  const padding = Math.max(8, Math.round(fontSize * 0.38));
-  const labelWidth = Math.min(Math.round(width * 0.7), Math.round(fontSize * 8.8));
-  const labelHeight = Math.round(fontSize * 1.8);
-  const labelX = width - labelWidth - padding;
-  const labelY = height - labelHeight - padding;
-  const mark = "MY JOURNAL";
+  // Scale to both dimensions. The previous 24px minimum caused the mark to
+  // overflow its plaque on small images (and look like unreadable blocks).
+  const fontSize = Math.min(72, Math.max(8, Math.round(Math.min(width * 0.1, height * 0.16))));
   const cellSize = fontSize / 8;
   const textWidth = cellSize * 58;
   const textHeight = cellSize * 7;
+  const padding = Math.max(2, Math.round(fontSize * 0.2));
+  const labelWidth = Math.min(width - padding * 2, Math.ceil(textWidth + padding * 2));
+  const labelHeight = Math.min(height - padding * 2, Math.ceil(textHeight + padding * 2));
+  const labelX = width - labelWidth - padding;
+  const labelY = height - labelHeight - padding;
+  const mark = "MY JOURNAL";
   const textX = labelX + (labelWidth - textWidth) / 2;
   const textY = labelY + (labelHeight - textHeight) / 2;
   const wordmark = buildPixelWordmark(mark, textX, textY, cellSize);
