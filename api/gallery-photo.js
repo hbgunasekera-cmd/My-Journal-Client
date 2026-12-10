@@ -105,14 +105,45 @@ function galleryPageUrl(slug, photoNumber) {
   return `/gallery/${encodeURIComponent(slug)}?photo=${Math.max(1, photoNumber)}`;
 }
 
-function escapeXmlAttribute(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    "\"": "&quot;",
-    "'": "&apos;",
-  })[character]);
+const WATERMARK_GLYPHS = {
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  Y: ["10001", "01010", "00100", "00100", "00100", "00100", "00100"],
+  J: ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+};
+
+function buildPixelWordmark(mark, x, y, cellSize) {
+  const rects = [];
+  let cursorX = x;
+
+  for (const character of mark) {
+    if (character === " ") {
+      cursorX += cellSize * 4;
+      continue;
+    }
+
+    const glyph = WATERMARK_GLYPHS[character];
+    if (!glyph) continue;
+
+    glyph.forEach((row, rowIndex) => {
+      [...row].forEach((pixel, columnIndex) => {
+        if (pixel === "1") {
+          rects.push(
+            `<rect x="${cursorX + columnIndex * cellSize}" y="${y + rowIndex * cellSize}" width="${cellSize}" height="${cellSize}" />`
+          );
+        }
+      });
+    });
+
+    cursorX += cellSize * 6;
+  }
+
+  return rects.join("");
 }
 
 async function addWatermark(imageBytes) {
@@ -127,16 +158,22 @@ async function addWatermark(imageBytes) {
 
   const width = info.width;
   const height = info.height;
-  const fontSize = Math.min(72, Math.max(18, Math.round(width * 0.045)));
+  const fontSize = Math.min(72, Math.max(24, Math.round(width * 0.055)));
   const padding = Math.max(8, Math.round(fontSize * 0.38));
   const labelWidth = Math.min(Math.round(width * 0.7), Math.round(fontSize * 8.8));
   const labelHeight = Math.round(fontSize * 1.8);
   const labelX = width - labelWidth - padding;
   const labelY = height - labelHeight - padding;
   const mark = "MY JOURNAL";
+  const cellSize = fontSize / 8;
+  const textWidth = cellSize * 58;
+  const textHeight = cellSize * 7;
+  const textX = labelX + (labelWidth - textWidth) / 2;
+  const textY = labelY + (labelHeight - textHeight) / 2;
+  const wordmark = buildPixelWordmark(mark, textX, textY, cellSize);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <rect x="${labelX}" y="${labelY}" width="${labelWidth}" height="${labelHeight}" rx="${Math.round(fontSize * 0.28)}" fill="#07111f" fill-opacity="0.78" />
-    <text x="${labelX + labelWidth / 2}" y="${labelY + labelHeight / 2}" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="${fontSize * 0.78}" font-weight="700" letter-spacing="1.5" fill="#fff">${escapeXmlAttribute(mark)}</text>
+    <g fill="#fff" shape-rendering="crispEdges">${wordmark}</g>
   </svg>`;
 
   return sharp(resizedImage)
