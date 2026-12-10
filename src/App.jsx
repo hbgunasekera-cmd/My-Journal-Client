@@ -4876,6 +4876,9 @@ export const PhotoGallery = React.memo(
     const [isSlideshowActive, setIsSlideshowActive] =
       useState(false);
 
+    const [isActiveImageRendered, setIsActiveImageRendered] =
+      useState(false);
+
 
     // ==========================================================
     // NORMALIZED LOCATION
@@ -4915,6 +4918,42 @@ export const PhotoGallery = React.memo(
       return [...new Set(photoUrls)];
     }, [photos, initialImageUrl]);
 
+    const activePhotoUrl =
+      activeIndex !== null
+        ? normalizedPhotos[activeIndex] || null
+        : null;
+    const activePhotoUrlRef = useRef(activePhotoUrl);
+    activePhotoUrlRef.current = activePhotoUrl;
+
+    const handleLightboxImageLoad = useCallback(async (event) => {
+      const image = event.currentTarget;
+      const photoKey = image.dataset.photoKey;
+      if (!photoKey) return;
+
+      // onLoad means the bytes arrived; decode() also waits for the browser
+      // to finish decoding large photos before the slideshow timer can start.
+      try {
+        if (typeof image.decode === "function") {
+          await image.decode();
+        }
+      } catch {
+        // A decoded image may reject decode() in some browsers despite being
+        // displayable. Treat the completed load as ready in that case.
+      }
+
+      if (image.isConnected && activePhotoUrlRef.current === photoKey) {
+        setIsActiveImageRendered(true);
+      }
+    }, []);
+
+    const handleLightboxImageError = useCallback((event) => {
+      const photoKey = event.currentTarget.dataset.photoKey;
+      // Do not leave a slideshow stuck on an image that failed to load.
+      if (photoKey && activePhotoUrlRef.current === photoKey) {
+        setIsActiveImageRendered(true);
+      }
+    }, []);
+
     useEffect(() => {
       if (!initialImageUrl) return;
 
@@ -4925,8 +4964,11 @@ export const PhotoGallery = React.memo(
           : photo === initialImageUrl
       );
 
-      if (initialIndex >= 0) setActiveIndex(initialIndex);
-    }, [initialImageUrl, normalizedPhotos]);
+      if (initialIndex >= 0 && initialIndex !== activeIndex) {
+        setIsActiveImageRendered(false);
+        setActiveIndex(initialIndex);
+      }
+    }, [initialImageUrl, normalizedPhotos, activeIndex]);
 
 
     // ==========================================================
@@ -5107,6 +5149,7 @@ export const PhotoGallery = React.memo(
           }
 
           setActiveIndex(null);
+          setIsActiveImageRendered(false);
           setIsSlideshowActive(false);
 
           if (
@@ -5186,11 +5229,12 @@ export const PhotoGallery = React.memo(
           }
 
           if (
-            normalizedPhotos.length === 0
+            normalizedPhotos.length <= 1
           ) {
             return;
           }
 
+          setIsActiveImageRendered(false);
           setActiveIndex(
             (previous) => {
 
@@ -5224,11 +5268,12 @@ export const PhotoGallery = React.memo(
           }
 
           if (
-            normalizedPhotos.length === 0
+            normalizedPhotos.length <= 1
           ) {
             return;
           }
 
+          setIsActiveImageRendered(false);
           setActiveIndex(
             (previous) => {
 
@@ -5377,6 +5422,7 @@ export const PhotoGallery = React.memo(
       if (
         !isSlideshowActive ||
         activeIndex === null ||
+        !isActiveImageRendered ||
         normalizedPhotos.length <= 1
       ) {
         return undefined;
@@ -5399,6 +5445,7 @@ export const PhotoGallery = React.memo(
     }, [
       isSlideshowActive,
       activeIndex,
+      isActiveImageRendered,
       normalizedPhotos.length,
       nextImage
     ]);
@@ -5457,6 +5504,8 @@ export const PhotoGallery = React.memo(
             setActiveIndex(
               null
             );
+
+            setIsActiveImageRendered(false);
 
             setIsSlideshowActive(
               false
@@ -6131,11 +6180,12 @@ export const PhotoGallery = React.memo(
                       "photo"
                       }-${index}`
                     }
-                    onClick={() =>
-                      setActiveIndex(
-                        index
-                      )
-                    }
+                    onClick={() => {
+                      if (activeIndex !== index) {
+                        setIsActiveImageRendered(false);
+                      }
+                      setActiveIndex(index);
+                    }}
                     className="group relative aspect-[4/5] rounded-[2rem] overflow-hidden bg-slate-800 border border-white/5 shadow-2xl cursor-zoom-in hover:scale-[1.02] transition-transform duration-300"
                   >
 
@@ -6199,7 +6249,7 @@ export const PhotoGallery = React.memo(
                   SLIDESHOW PROGRESS
               ================================================== */}
 
-              {isSlideshowActive && (
+              {isSlideshowActive && isActiveImageRendered && (
                 <div className="absolute top-0 left-0 h-1 bg-indigo-500 z-[12001] animate-[progress_5s_linear_infinite]" />
               )}
 
@@ -6299,6 +6349,8 @@ export const PhotoGallery = React.memo(
                       null
                     );
 
+                    setIsActiveImageRendered(false);
+
                     setIsSlideshowActive(
                       false
                     );
@@ -6379,9 +6431,10 @@ export const PhotoGallery = React.memo(
                 ref={lightboxScrollRef}
                 className="photo-gallery-scroll native-scroll-y flex-1 w-full overflow-y-auto p-4 no-scrollbar"
                 onClick={() =>
-                  setActiveIndex(
-                    null
-                  )
+                  {
+                    setActiveIndex(null);
+                    setIsActiveImageRendered(false);
+                  }
                 }
                 onDragStart={preventCopy}
               >
@@ -6401,6 +6454,7 @@ export const PhotoGallery = React.memo(
                         activeIndex
                         ]
                       }
+                      data-photo-key={activePhotoUrl || ""}
                       src={getGalleryPhotoRenderUrl(
                         activeImageSEO?.optimizedUrl ||
                         (
@@ -6429,6 +6483,8 @@ export const PhotoGallery = React.memo(
                       fetchPriority="high"
                       decoding="async"
                       draggable={false}
+                      onLoad={handleLightboxImageLoad}
+                      onError={handleLightboxImageError}
                       onDragStart={preventCopy}
                       onContextMenu={preventCopy}
                     />
