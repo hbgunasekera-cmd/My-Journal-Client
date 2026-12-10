@@ -272,6 +272,13 @@ body,
   height: 0 !important;
 }
 
+.photo-gallery-scroll img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* ==========================================================================
    Left-Click Drag Scroll State
    ========================================================================== */

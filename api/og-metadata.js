@@ -448,6 +448,7 @@ export default async function handler(req, res) {
   const videoGallery = routeType === "video-gallery";
   const videoRoute = routeType === "videos" || routeType === "video";
   const placeRoute = routeType === "place" || routeType === "gallery";
+  const galleryRoute = routeType === "gallery";
 
   if ((!videoGallery && !rawSlug) || (!videoGallery && !videoRoute && !placeRoute)) {
     return res.status(404).end("Not Found");
@@ -469,13 +470,19 @@ export default async function handler(req, res) {
     : generateSlug(decodedSlug);
   const userAgent = String(req.headers?.["user-agent"] || "");
   const isCrawler = CRAWLER_USER_AGENT.test(userAgent);
+  if (galleryRoute && isCrawler) {
+    // Keep the gallery page and its single social-preview image discoverable,
+    // but do not publish the full album in crawler HTML or structured data.
+    res.setHeader("X-Robots-Tag", "noimageindex");
+  }
   let canonicalUrl = videoGallery
     ? `${baseUrl}/videos`
     : `${baseUrl}/${pathType}/${encodeURIComponent(cleanSlug)}`;
 
-  if (videoRoute) {
-    res.setHeader("Vary", "User-Agent");
-  }
+  // Vercel routes crawler requests through this HTML renderer based on the
+  // user agent. Keep CDN caches from serving the reduced crawler page to
+  // regular visitors (or vice versa).
+  res.setHeader("Vary", "User-Agent");
 
   if (
     (rawSlug && rawSlug !== cleanSlug) ||
@@ -710,7 +717,9 @@ export default async function handler(req, res) {
         articleContentHtml = renderArticleContent(article);
         const heroImageSource = getLocationHeroImageSource(place);
         imageUrl = heroImageSource ? socialImageUrl(heroImageSource, "") : "";
-        galleryImages = Array.isArray(place.album_photos)
+        galleryImages = gallery && isCrawler
+          ? []
+          : Array.isArray(place.album_photos)
           ? place.album_photos.slice(0, 50)
             .map((photo, index) => {
               const photoRecord = photo && typeof photo === "object" ? photo : {};
@@ -755,6 +764,8 @@ export default async function handler(req, res) {
     const safeCanonicalUrl = escapeHtml(canonicalUrl);
     const robotsTag = isNotFound
       ? '<meta name="robots" content="noindex, follow" />'
+      : galleryRoute && isCrawler
+        ? '<meta name="robots" content="index, follow, noimageindex" />'
       : '<meta name="robots" content="index, follow, max-image-preview:large" />';
     const openGraphType = videoId ? "video.other" : placeRoute ? "article" : "website";
     const videoTags = videoId
@@ -804,7 +815,11 @@ export default async function handler(req, res) {
     html = html.replace(/<\/head>/i, `${metadata}${schemaTag}\n</head>`);
 
     let mediaContent = "";
-    if (videoId) {
+    if (galleryRoute && isCrawler) {
+      // Social preview crawlers still receive og:image above, while the
+      // crawlable page body contains no downloadable gallery image URLs.
+      mediaContent = "";
+    } else if (videoId) {
       mediaContent = `<iframe src="https://www.youtube-nocookie.com/embed/${escapeHtml(videoId)}" title="${safeTitle}" style="display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:16px" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
     } else {
       const heroAlt = galleryImages.find((photo) => photo.url === imageUrl)?.alt || title;

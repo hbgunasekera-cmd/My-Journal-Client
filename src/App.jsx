@@ -5740,6 +5740,7 @@ export const PhotoGallery = React.memo(
         onContextMenu={
           preventCopy
         }
+        onDragStart={preventCopy}
       >
 
         {/* =====================================================
@@ -6119,6 +6120,8 @@ export const PhotoGallery = React.memo(
                       }
                       decoding="async"
                       draggable={false}
+                      onDragStart={preventCopy}
+                      onContextMenu={preventCopy}
                       alt={altText}
                     />
 
@@ -6346,6 +6349,7 @@ export const PhotoGallery = React.memo(
                     null
                   )
                 }
+                onDragStart={preventCopy}
               >
 
                 <div className="min-h-full w-full flex items-center justify-center">
@@ -6390,6 +6394,8 @@ export const PhotoGallery = React.memo(
                       fetchPriority="high"
                       decoding="async"
                       draggable={false}
+                      onDragStart={preventCopy}
+                      onContextMenu={preventCopy}
                     />
 
                     {/* =================================================
