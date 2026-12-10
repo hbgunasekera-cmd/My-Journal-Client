@@ -2610,6 +2610,8 @@ export const injectJSONLDSchema = (
       place
     );
 
+  const placeSlug = getMediaSEOPlaceSlug(place);
+
   const category =
     getMediaSEOCategory(
       place
@@ -2938,7 +2940,7 @@ export const injectJSONLDSchema = (
     image:
       (import.meta.env.DEV
         ? place.cover_photo_url
-        : getGalleryPhotoPath(slug, 0)) ||
+        : getGalleryPhotoPath(placeSlug, 0)) ||
       `${BASE_URL}/my-journal-logo.png`,
 
     ...(locality
@@ -10863,17 +10865,24 @@ function App() {
 
       let galleryManifestById = new Map();
       if (!import.meta.env.DEV) {
-        const manifestResponse = await fetch("/api/gallery-manifest", {
-          headers: { Accept: "application/json" },
-        });
-        if (!manifestResponse.ok) {
-          throw new Error(`Gallery image manifest request failed (${manifestResponse.status}).`);
+        try {
+          const manifestResponse = await fetch("/api/gallery-manifest", {
+            headers: { Accept: "application/json" },
+          });
+          if (!manifestResponse.ok) {
+            throw new Error(`Gallery image manifest request failed (${manifestResponse.status}).`);
+          }
+          const manifest = await manifestResponse.json();
+          galleryManifestById = new Map(
+            (Array.isArray(manifest?.locations) ? manifest.locations : [])
+              .map((location) => [location.id, location]),
+          );
+        } catch (manifestError) {
+          // A temporary media-manifest outage should not hide the location
+          // catalogue or prevent article routes from resolving. Original
+          // Google Photos URLs stay private; galleries can recover on reload.
+          console.warn("Gallery media manifest is temporarily unavailable:", manifestError);
         }
-        const manifest = await manifestResponse.json();
-        galleryManifestById = new Map(
-          (Array.isArray(manifest?.locations) ? manifest.locations : [])
-            .map((location) => [location.id, location]),
-        );
       }
 
       const optimizedData = data.map((p) => {
@@ -11011,10 +11020,12 @@ function App() {
           .from("video_shares")
           .select("video_id, ip_address"),
 
-        fetchVisitorMetadata().catch((error) => {
-          console.error("Visitor metadata fetch failed:", error);
-          return null;
-        }),
+        isSearchOrPreviewCrawler()
+          ? Promise.resolve(null)
+          : fetchVisitorMetadata().catch((error) => {
+            console.error("Visitor metadata fetch failed:", error);
+            return null;
+          }),
       ]);
 
       if (likesResponse.error) {
