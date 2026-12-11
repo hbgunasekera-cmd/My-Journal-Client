@@ -100,21 +100,29 @@ const isVisitTrackingRequest = (request) =>
   request?.isSupabaseApi &&
   /\/functions\/v1\/track-visit\/?$/i.test(request.requestUrl);
 
-// Visit tracking is best-effort analytics. A browser-level network failure or
-// timeout has no HTTP response to diagnose and does not affect the page, so it
-// should not create a client error record. HTTP responses remain reportable.
-const isNonCriticalVisitTrackingFailure = (errorType, request) =>
-  ['api_network_error', 'api_timeout'].includes(String(errorType || '').toLowerCase()) &&
-  isVisitTrackingRequest(request);
+const isNonCriticalAnalyticsRequest = (request) =>
+  isVisitTrackingRequest(request) ||
+  (request?.isSupabaseApi && /\/rest\/v1\/page_visits\/?$/i.test(request.requestUrl));
 
 const isSearchOrPreviewCrawler = (userAgent = null) => {
   const agent = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
-  return /(?:bot|crawler|spider|slurp|preview|fetcher|webindexer)/i.test(agent || '');
+  return /(?:bot|crawler|spider|slurp|preview|fetcher|webindexer|google[- ]?safety)/i.test(agent || '');
 };
 
 const isCrawlerVisitRequest = (request, userAgent = null) =>
   isVisitTrackingRequest(request) &&
   isSearchOrPreviewCrawler(userAgent);
+
+// These records are either analytics-only failures or API calls made by
+// crawlers/scanners. Neither represents an API failure experienced by a human
+// using the site. Keep user-facing API failures (comments, likes, content, etc.)
+// reportable.
+const shouldIgnoreApiError = (errorType, request, userAgent = null) =>
+  ['api_http_error', 'api_network_error', 'api_timeout'].includes(
+    String(errorType || '').toLowerCase(),
+  ) &&
+  request?.isApiRequest &&
+  (isNonCriticalAnalyticsRequest(request) || isSearchOrPreviewCrawler(userAgent));
 
 const shouldReportClientError = (error, options = {}) => {
   if (options.critical === false) return false;
@@ -126,10 +134,11 @@ const shouldReportClientError = (error, options = {}) => {
   return true;
 };
 
-const shouldReportApiStatus = (status, request) => {
+const shouldReportApiStatus = (status, request, userAgent = null) => {
   return Boolean(
     request?.isApiRequest &&
     !request.isErrorLoggerRequest &&
+    !shouldIgnoreApiError('api_http_error', request, userAgent) &&
     Number.isInteger(status) &&
     status >= 400
   );
@@ -138,7 +147,9 @@ const shouldReportApiStatus = (status, request) => {
 const shouldRetryNetworkRequest = (request) => Boolean(
   request?.isSupabaseApi &&
   !request.isErrorLoggerRequest &&
+  !isNonCriticalAnalyticsRequest(request) &&
   !isCrawlerVisitRequest(request) &&
+  !isSearchOrPreviewCrawler() &&
   (request.method === 'GET' || (
     request.method === 'POST' &&
     /\/functions\/v1\/track-visit\/?$/i.test(request.requestUrl)
@@ -198,11 +209,10 @@ const isCriticalQueuedRow = (row) => {
       row?.context?.request_url || row?.source || '',
       { method: row?.context?.method || 'GET' },
     );
-    if (isNonCriticalVisitTrackingFailure(errorType, request)) return false;
-    if (isCrawlerVisitRequest(request, row?.user_agent)) return false;
+    if (shouldIgnoreApiError(errorType, request, row?.user_agent)) return false;
     if (!request.isApiRequest || request.isErrorLoggerRequest) return false;
     return errorType !== 'api_http_error' ||
-      shouldReportApiStatus(Number(row?.context?.status || row?.error_code), request);
+      shouldReportApiStatus(Number(row?.context?.status || row?.error_code), request, row?.user_agent);
   }
 
   return true;
@@ -352,13 +362,11 @@ export const reportClientError = (error, options = {}) => {
   if (isKnownInjectedBrowserError(error)) return;
   if (!shouldReportClientError(error, options)) return;
   const requestedErrorType = String(options.errorType || '').toLowerCase();
-  if (isNonCriticalVisitTrackingFailure(
-    requestedErrorType,
-    getRequestDetails(
-      options.context?.request_url || options.source || '',
-      { method: options.context?.method || 'GET' },
-    ),
-  )) return;
+  const request = getRequestDetails(
+    options.context?.request_url || options.source || '',
+    { method: options.context?.method || 'GET' },
+  );
+  if (shouldIgnoreApiError(requestedErrorType, request)) return;
   if (!supabaseClient) {
     pendingClientErrors.push({ error, options });
     return;
@@ -467,7 +475,7 @@ export const installClientErrorLogging = (client) => {
       if (
         request.isApiRequest &&
         !request.isErrorLoggerRequest &&
-        !isCrawlerVisitRequest(request) &&
+        !shouldIgnoreApiError(isTimeout ? 'api_timeout' : 'api_network_error', request) &&
         (!isAbortError(error) || isTimeout)
       ) {
         reportClientError(error, {
@@ -494,7 +502,11 @@ export const installClientErrorLogging = (client) => {
 
     XMLHttpRequest.prototype.send = function (...args) {
       const request = this.__clientErrorRequest;
-      if (request?.isApiRequest && !request.isErrorLoggerRequest) {
+      if (
+        request?.isApiRequest &&
+        !request.isErrorLoggerRequest &&
+        !shouldIgnoreApiError('api_network_error', request)
+      ) {
         let recorded = false;
         let wasAborted = false;
         const reportOnce = (errorType, status = null, statusText = null) => {

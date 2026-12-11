@@ -3900,7 +3900,7 @@ const isUuid = (value) =>
 
 const isSearchOrPreviewCrawler = () =>
   typeof navigator !== 'undefined' &&
-  /(?:bot|crawler|spider|slurp|preview|fetcher|webindexer)/i.test(navigator.userAgent || '');
+  /(?:bot|crawler|spider|slurp|preview|fetcher|webindexer|google[- ]?safety)/i.test(navigator.userAgent || '');
 
 const isOwnerModeSession = () => {
   if (typeof window === 'undefined') return false;
@@ -10988,6 +10988,18 @@ function App() {
   const fetchInteractions = useCallback(async () => {
     try {
       if (!supabaseClient) return;
+
+      // Search crawlers and link-safety scanners do not use social interaction
+      // controls. Avoid querying comments/likes/shares or fetching visitor IP
+      // metadata for these requests.
+      if (isSearchOrPreviewCrawler()) {
+        setLikes({});
+        setComments({});
+        setShares({});
+        setLocationShareStates({});
+        setVideoShares({});
+        return;
+      }
 
       const [
         likesResponse,
