@@ -169,7 +169,7 @@ export default async function handler(req, res) {
     <title>My Journal | Sri Lanka Travel Gallery</title>
     <link>${escapeXml(`${siteOrigin}/`)}</link>
     <atom:link href="${escapeXml(selfUrl)}" rel="self" type="application/rss+xml" />
-    <description>Official cinematic drone and iPhone photography by Hasitha Gunasekera.</description>
+    <description>Discover Sri Lanka with My Journal: explore destination guides, photo galleries, travel stories, and scenic videos.</description>
     <language>en-us</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     ${rssItems}
