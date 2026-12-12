@@ -78,8 +78,13 @@ function getFeedImageUrl(place, siteOrigin, slug) {
   const photoNumber = hasCover ? 0 : firstPhotoIndex >= 0 ? firstPhotoIndex + 1 : null;
   if (photoNumber === null) return "";
 
-  const photoPath = `/gallery/${encodeURIComponent(slug)}/photo-${String(photoNumber).padStart(2, "0")}.jpg`;
-  const imageUrl = new URL(photoPath, siteOrigin);
+  // Point feed readers straight at the image response. The pretty /gallery/...
+  // route is also used for human navigation and depends on rewrite query-string
+  // forwarding; an RSS crawler should never accidentally receive the gallery
+  // HTML redirect instead of the JPEG.
+  const imageUrl = new URL("/api/gallery-photo", siteOrigin);
+  imageUrl.searchParams.set("slug", slug);
+  imageUrl.searchParams.set("filename", `photo-${String(photoNumber).padStart(2, "0")}.jpg`);
   imageUrl.searchParams.set("render", "image");
   return imageUrl.href;
 }
@@ -141,7 +146,8 @@ export default async function handler(req, res) {
         ? `<pubDate>${escapeXml(publicationDate.toUTCString())}</pubDate>`
         : "";
       const mediaContent = safeImageUrl
-        ? `<media:content url="${escapeXml(safeImageUrl)}" medium="image" type="image/jpeg"><media:title>${escapeXml(place.place_name || "Sri Lanka destination")}</media:title><media:credit role="photographer">Hasitha Gunasekera</media:credit><media:copyright>My Journal | Sri Lanka</media:copyright></media:content><media:thumbnail url="${escapeXml(safeImageUrl)}" />`
+        ? `<media:content url="${escapeXml(safeImageUrl)}" medium="image" type="image/jpeg"><media:title>${escapeXml(place.place_name || "Sri Lanka destination")}</media:title><media:credit role="photographer">Hasitha Gunasekera</media:credit><media:copyright>My Journal | Sri Lanka</media:copyright></media:content>
+        <media:thumbnail url="${escapeXml(safeImageUrl)}" type="image/jpeg" />`
         : "";
       const encodedContent = `<content:encoded>${cdata(htmlDescription)}</content:encoded>`;
 
