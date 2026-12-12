@@ -68,6 +68,22 @@ function extractArticleText(article) {
   return typeof prose === "string" ? prose : "";
 }
 
+function getFeedImageUrl(place, siteOrigin, slug) {
+  const hasCover = Boolean(place.cover_photo_url);
+  const photos = Array.isArray(place.album_photos) ? place.album_photos : [];
+  const firstPhotoIndex = photos.findIndex((photo) => {
+    if (typeof photo === "string") return Boolean(photo.trim());
+    return Boolean(photo?.url || photo?.src || photo?.image_url);
+  });
+  const photoNumber = hasCover ? 0 : firstPhotoIndex >= 0 ? firstPhotoIndex + 1 : null;
+  if (photoNumber === null) return "";
+
+  const photoPath = `/gallery/${encodeURIComponent(slug)}/photo-${String(photoNumber).padStart(2, "0")}.jpg`;
+  const imageUrl = new URL(photoPath, siteOrigin);
+  imageUrl.searchParams.set("render", "image");
+  return imageUrl.href;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
@@ -96,7 +112,7 @@ export default async function handler(req, res) {
     const supabase = createClient(supabaseUrl, supabaseKey);
     const { data: places, error } = await supabase
       .from("travel_bucket_list")
-      .select("id, slug, place_name, created_at, cover_photo_url, ai_article, status")
+      .select("id, slug, place_name, created_at, cover_photo_url, album_photos, ai_article, status")
       .in("status", ["done", "Completed", "Visited"])
       .order("created_at", { ascending: false })
       .limit(20);
@@ -108,9 +124,7 @@ export default async function handler(req, res) {
       if (!slug) return "";
 
       const rawUrl = `${siteOrigin}/gallery/${encodeURIComponent(slug)}`;
-      const safeImageUrl = place.cover_photo_url
-        ? `${siteOrigin}/gallery/${encodeURIComponent(slug)}/photo-00.jpg?render=image`
-        : "";
+      const safeImageUrl = getFeedImageUrl(place, siteOrigin, slug);
       const articleText = extractArticleText(place.ai_article);
       const firstParagraph = articleText.split(/\r?\n(?:\s*\r?\n)?/)[0]?.trim() ||
         "Explore this hidden gem in Sri Lanka.";
@@ -127,13 +141,15 @@ export default async function handler(req, res) {
         ? `<pubDate>${escapeXml(publicationDate.toUTCString())}</pubDate>`
         : "";
       const mediaContent = safeImageUrl
-        ? `<media:content url="${escapeXml(safeImageUrl)}" medium="image"><media:credit role="photographer">Hasitha Gunasekera</media:credit><media:copyright>My Journal | Sri Lanka</media:copyright></media:content>`
+        ? `<media:content url="${escapeXml(safeImageUrl)}" medium="image" type="image/jpeg"><media:title>${escapeXml(place.place_name || "Sri Lanka destination")}</media:title><media:credit role="photographer">Hasitha Gunasekera</media:credit><media:copyright>My Journal | Sri Lanka</media:copyright></media:content><media:thumbnail url="${escapeXml(safeImageUrl)}" />`
         : "";
+      const encodedContent = `<content:encoded>${cdata(htmlDescription)}</content:encoded>`;
 
       return `<item>
         <title>${escapeXml(`✍️ New Journal Entry: ${place.place_name || "Untitled location"}`)}</title>
         <link>${escapeXml(rawUrl)}</link>
         <description>${cdata(htmlDescription)}</description>
+        ${encodedContent}
         ${pubDate}
         <guid isPermaLink="true">${escapeXml(rawUrl)}</guid>
         ${mediaContent}
