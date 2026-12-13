@@ -14123,8 +14123,6 @@ function App() {
                     <span className="text-slate-300 dark:text-slate-700">|</span>
                     <a href="https://discord.gg/gV3ez5sHe" target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Discord</a>
                     <span className="text-slate-300 dark:text-slate-700">|</span>
-                    <a href="https://surf.social/feed/surf%2Fcustom%2F01krgmm2q431csk9w5550n1b9k" target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Surf</a>
-                    <span className="text-slate-300 dark:text-slate-700">|</span>
                     <a href={PATREON_URL} target="_blank" rel="noopener noreferrer" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Patreon</a>
                   </nav>
 

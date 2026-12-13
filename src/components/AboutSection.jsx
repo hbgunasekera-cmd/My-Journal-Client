@@ -101,8 +101,7 @@ const AboutSection = () => {
           <a href="https://flipboard.com/@MyJournalView" style={linkStyle} target="_blank" rel="noopener noreferrer">Flipboard</a> |{' '}
           <a href="https://x.com/MyJournalView" style={linkStyle} target="_blank" rel="noopener noreferrer">Twitter</a> |{' '}
           <a href="https://unsplash.com/@myjournalview" style={linkStyle} target="_blank" rel="noopener noreferrer">Unsplash</a> |{' '}
-          <a href="https://discord.gg/gV3ez5sHe" style={linkStyle} target="_blank" rel="noopener noreferrer">Discord</a> |{' '}
-          <a href="https://surf.social/feed/surf%2Fcustom%2F01krgmm2q431csk9w5550n1b9k" style={linkStyle} target="_blank" rel="noopener noreferrer">Surf</a>
+          <a href="https://discord.gg/gV3ez5sHe" style={linkStyle} target="_blank" rel="noopener noreferrer">Discord</a>
         </p>
       </footer>
     </div>
