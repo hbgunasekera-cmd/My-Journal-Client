@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
+import { getPlaceGalleryPhotos, getGalleryPhotoSource } from "../src/utils/galleryMedia.js";
 
 const PAGE_SIZE = 1000;
 const DESTINATION_CACHE_MS = 5 * 60 * 1000;
@@ -28,17 +29,8 @@ function generateSlug(value) {
     .replace(/^-+|-+$/g, "");
 }
 
-function getPhotoUrl(photo) {
-  if (typeof photo === "string") return photo.trim();
-  return String(photo?.url || photo?.src || photo?.image_url || "").trim();
-}
-
 function hasGalleryImages(place) {
-  const albumPhotos = Array.isArray(place.album_photos) ? place.album_photos : [];
-  return Boolean(
-    getPhotoUrl(place.cover_photo_url) ||
-    albumPhotos.some((photo) => getPhotoUrl(photo)),
-  );
+  return getPlaceGalleryPhotos(place).some((photo) => Boolean(getGalleryPhotoSource(photo)));
 }
 
 function getYouTubeId(value) {
@@ -99,7 +91,7 @@ async function fetchDestinations() {
     const [places, videos] = await Promise.all([
       loadRows(() => supabase
         .from("travel_bucket_list")
-        .select("id, slug, place_name, cover_photo_url, album_photos, status")
+        .select("id, slug, place_name, cover_photo_url, album_photos, supabase_album_photos, status")
         .in("status", ["done", "Done", "completed", "Completed", "visited", "Visited"])),
       loadRows(() => supabase
         .from("hub_videos")

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
+import { getPlaceCoverPhoto, getPlaceGalleryPhotos, getGalleryPhotoSource } from "../src/utils/galleryMedia.js";
 
 const PUBLISHED_STATUSES = ["done", "Done", "completed", "Completed", "visited", "Visited"];
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -21,11 +22,6 @@ function cleanSlug(value) {
     .replace(/^-+|-+$/g, "");
 }
 
-function photoSource(photo) {
-  if (typeof photo === "string") return photo.trim();
-  return String(photo?.url || photo?.src || photo?.image_url || "").trim();
-}
-
 function getPhotoRequest(req) {
   const slug = Array.isArray(req.query?.slug) ? req.query.slug[0] : req.query?.slug;
   const fileName = Array.isArray(req.query?.filename) ? req.query.filename[0] : req.query?.filename;
@@ -42,7 +38,7 @@ async function loadPlace(slug) {
   if (!supabaseUrl || !supabaseKey) throw new Error("Gallery image service is not configured.");
 
   const supabase = createClient(supabaseUrl, supabaseKey);
-  const columns = "id,slug,place_name,status,cover_photo_url,album_photos";
+  const columns = "id,slug,place_name,status,cover_photo_url,album_photos,supabase_album_photos";
   let { data, error } = await supabase
     .from("travel_bucket_list")
     .select(columns)
@@ -167,10 +163,10 @@ export default async function handler(req, res) {
     // All first-party image responses, including display, copy, and download
     // requests, carry the same single readable mark.
     const place = await loadPlace(slug);
-    const photos = Array.isArray(place?.album_photos) ? place.album_photos : [];
+    const photos = getPlaceGalleryPhotos(place || {});
     const source = photoNumber === 0
-      ? photoSource(place?.cover_photo_url) || photoSource(photos[0])
-      : photoSource(photos[photoNumber - 1]);
+      ? getPlaceCoverPhoto(place || {})
+      : getGalleryPhotoSource(photos[photoNumber - 1]);
     if (!source) {
       res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300");
       return res.status(404).end("Photo not found.");

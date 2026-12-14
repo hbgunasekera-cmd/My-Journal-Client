@@ -1,4 +1,5 @@
 import { reportClientError } from './clientErrorLogger.js';
+import { getPlaceCoverPhoto, getPlaceGalleryPhotos } from './galleryMedia.js';
 
 function cleanLocationText(value) {
   return String(value || "")
@@ -39,8 +40,8 @@ function isUsableImageSource(value) {
 /** Prefer this location's saved cover; use its own first gallery image only if needed. */
 export function getLocationHeroImageSource(place = {}) {
   const candidates = [
-    place.cover_photo_url,
-    ...(Array.isArray(place.album_photos) ? place.album_photos : []),
+    getPlaceCoverPhoto(place),
+    ...getPlaceGalleryPhotos(place),
   ].map(getImageSource);
   return candidates.find((source) => source && isUsableImageSource(source)) || "";
 }

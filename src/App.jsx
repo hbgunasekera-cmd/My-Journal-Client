@@ -29,6 +29,7 @@ import {
   getLocationHeroImageSource,
 } from './utils/locationSeo.js';
 import { findRelatedTouristAttraction } from './utils/videoStructuredData.js';
+import { getPlaceCoverPhoto, getPlaceGalleryPhotos } from './utils/galleryMedia.js';
 import { reportClientError } from './utils/clientErrorLogger.js';
 import { readLocalStorage, writeLocalStorage } from './utils/safeStorage.js';
 
@@ -2638,10 +2639,8 @@ export const injectJSONLDSchema = (
         photos.length > 0
         ? photos
         : (
-          Array.isArray(
-            place.album_photos
-          )
-            ? place.album_photos
+          getPlaceGalleryPhotos(place).length
+            ? getPlaceGalleryPhotos(place)
             : (
               Array.isArray(
                 place.photos
@@ -2939,7 +2938,7 @@ export const injectJSONLDSchema = (
 
     image:
       (import.meta.env.DEV
-        ? place.cover_photo_url
+        ? getPlaceCoverPhoto(place)
         : getGalleryPhotoPath(placeSlug, 0)) ||
       `${BASE_URL}/my-journal-logo.png`,
 
@@ -10587,7 +10586,7 @@ function App() {
         "ai_article_preview:ai_article->story",
       ];
       if (import.meta.env.DEV) {
-        placeFields.push("cover_photo_url", "album_photos");
+        placeFields.push("cover_photo_url", "album_photos", "supabase_album_photos");
       }
 
       const { data, error } = await supabaseClient
@@ -10623,10 +10622,10 @@ function App() {
         const mediaSlug = getMediaSEOPlaceSlug(p);
         const imageManifest = galleryManifestById.get(p.id);
         const albumPhotos = import.meta.env.DEV
-          ? p.album_photos || []
+          ? getPlaceGalleryPhotos(p)
           : (imageManifest?.photos || []).map((url) => ({ url }));
         const coverPhotoUrl = import.meta.env.DEV
-          ? p.cover_photo_url || null
+          ? getPlaceCoverPhoto(p) || null
           : imageManifest?.hasCover
             ? getGalleryPhotoPath(mediaSlug, 0)
             : imageManifest?.photos?.[0] || null;

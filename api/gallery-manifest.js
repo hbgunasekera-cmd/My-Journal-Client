@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
+import { getPlaceCoverPhoto, getSyncedAlbumPhotos } from "../src/utils/galleryMedia.js";
 
 const PAGE_SIZE = 1000;
 
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
       const from = page * PAGE_SIZE;
       const { data, error } = await supabase
         .from("travel_bucket_list")
-        .select("id,slug,place_name,cover_photo_url,album_photos")
+        .select("id,slug,place_name,cover_photo_url,album_photos,supabase_album_photos")
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw error;
@@ -75,7 +76,12 @@ export default async function handler(req, res) {
     const locations = rows.flatMap((row) => {
       const slug = generateSlug(row.slug || row.place_name);
       if (!slug || slugCounts.get(slug) !== 1) return [];
-      const photos = Array.isArray(row.album_photos) ? row.album_photos : [];
+      const syncedAlbum = getSyncedAlbumPhotos(row);
+      const photos = syncedAlbum
+        ? syncedAlbum.galleryPhotos
+        : Array.isArray(row.album_photos)
+          ? row.album_photos
+          : [];
       const photoUrls = photos.flatMap((photo, index) => (
         isSupportedImageSource(photo)
           ? [`/gallery/${encodeURIComponent(slug)}/photo-${String(index + 1).padStart(2, "0")}.jpg`]
@@ -83,7 +89,7 @@ export default async function handler(req, res) {
       ));
       return [{
         id: row.id,
-        hasCover: isSupportedImageSource(row.cover_photo_url),
+        hasCover: isSupportedImageSource(getPlaceCoverPhoto(row)),
         photos: photoUrls,
       }];
     });

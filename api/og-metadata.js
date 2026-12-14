@@ -8,6 +8,7 @@ import {
   buildLocationPageTitle,
   getLocationHeroImageSource,
 } from "../src/utils/locationSeo.js";
+import { getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 import {
   findRelatedTouristAttraction,
   normalizeVideoDurationValue,
@@ -669,7 +670,7 @@ export default async function handler(req, res) {
       }
     } else {
       const params = new URLSearchParams({
-        select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos",
+        select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos",
         status: "in.(done,Completed,Visited)",
         slug: `ilike.${cleanSlug}`,
         limit: "2",
@@ -680,7 +681,7 @@ export default async function handler(req, res) {
       if (!slugMatches.length) {
         const decodedName = decodedSlug.replace(/-/g, " ").replace(/[\\%_]/g, "\\$&");
         const fallbackParams = new URLSearchParams({
-          select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos",
+          select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos",
           status: "in.(done,Completed,Visited)",
           place_name: `ilike.${decodedName}`,
           limit: "2",
@@ -716,8 +717,7 @@ export default async function handler(req, res) {
           : "";
         galleryImages = gallery && isCrawler
           ? []
-          : Array.isArray(place.album_photos)
-          ? place.album_photos.slice(0, 50)
+          : getPlaceGalleryPhotos(place).slice(0, 50)
             .map((photo, index) => {
               const photoRecord = photo && typeof photo === "object" ? photo : {};
               // Validate the stored source without publishing it. Structured
@@ -735,8 +735,7 @@ export default async function handler(req, res) {
               );
               return { url, alt, caption };
             })
-            .filter(Boolean)
-          : [];
+            .filter(Boolean);
         pageSchema = buildPlaceSchema(placeName, title, schemaDescription, imageUrl, canonicalUrl, gallery, galleryImages);
       }
     }
