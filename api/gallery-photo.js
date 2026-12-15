@@ -92,6 +92,11 @@ function getRenderMode(req) {
   return String(requestedMode || "").trim().toLowerCase();
 }
 
+function requestsDatabaseCover(req) {
+  const value = Array.isArray(req.query?.cover) ? req.query.cover[0] : req.query?.cover;
+  return String(value || "").trim().toLowerCase() === "column";
+}
+
 function isImageRequest(req) {
   const renderMode = getRenderMode(req);
   if (["image", "download", "copy"].includes(renderMode)) return true;
@@ -205,7 +210,9 @@ export default async function handler(req, res) {
     const place = await loadPlace(slug);
     const photos = getPlaceGalleryPhotos(place || {});
     const source = photoNumber === 0
-      ? getPlaceCoverPhoto(place || {})
+      ? requestsDatabaseCover(req)
+        ? getGalleryPhotoSource(place?.cover_photo_url)
+        : getPlaceCoverPhoto(place || {})
       : getGalleryPhotoSource(photos[photoNumber - 1]);
     if (!source) {
       res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300");

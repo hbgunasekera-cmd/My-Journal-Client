@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getPlaceCoverPhoto } from "../src/utils/galleryMedia.js";
+import { getGalleryPhotoSource } from "../src/utils/galleryMedia.js";
 
 const DEFAULT_SITE_URL = "https://www.myjournalview.com";
 
@@ -70,7 +70,7 @@ function extractArticleText(article) {
 }
 
 function getFeedImageUrl(place, siteOrigin, slug) {
-  if (!getPlaceCoverPhoto(place)) return "";
+  if (!getGalleryPhotoSource(place.cover_photo_url)) return "";
 
   // Point feed readers straight at the image response. The pretty /gallery/...
   // route is also used for human navigation and depends on rewrite query-string
@@ -78,7 +78,9 @@ function getFeedImageUrl(place, siteOrigin, slug) {
   // HTML redirect instead of the JPEG.
   const imageUrl = new URL("/api/gallery-photo", siteOrigin);
   imageUrl.searchParams.set("slug", slug);
-  imageUrl.searchParams.set("filename", `photo-${String(photoNumber).padStart(2, "0")}.jpg`);
+  // Tell the proxy to read the cover specifically from cover_photo_url.
+  imageUrl.searchParams.set("filename", "photo-00.jpg");
+  imageUrl.searchParams.set("cover", "column");
   imageUrl.searchParams.set("render", "image");
   return imageUrl.href;
 }
@@ -112,7 +114,7 @@ export default async function handler(req, res) {
     const { data: places, error } = await supabase
       .from("travel_bucket_list")
       .select("id, slug, place_name, created_at, cover_photo_url, album_photos, supabase_album_photos, ai_article, status")
-      .in("status", ["done", "Completed", "Visited"])
+      .in("status", ["done", "Done", "completed", "Completed", "visited", "Visited"])
       .order("created_at", { ascending: false })
       .limit(20);
 
