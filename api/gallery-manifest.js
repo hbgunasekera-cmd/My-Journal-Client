@@ -58,7 +58,7 @@ export default async function handler(req, res) {
       const from = page * PAGE_SIZE;
       const { data, error } = await supabase
         .from("travel_bucket_list")
-        .select("id,slug,place_name,cover_photo_url,album_photos,supabase_album_photos")
+        .select("id,slug,place_name,cover_photo_url,album_photos,supabase_album_photos,supabase_album_sync_attempted_at")
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw error;

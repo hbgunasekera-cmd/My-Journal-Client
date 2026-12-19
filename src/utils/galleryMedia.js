@@ -34,19 +34,19 @@ function isCoverPhoto(source) {
 }
 
 /**
- * Returns null when no usable Supabase Storage album exists. Once at least one
- * migrated URL is present, only those URLs are used so the public site stops
- * falling back to the original Google Photos links for that album.
+ * The sync-attempt timestamp is the source-of-truth switch for album delivery:
+ * null means use the Google Photos album; any timestamp means use only the
+ * Supabase album, even if that album is currently empty or incomplete.
  */
 export function getSyncedAlbumPhotos(place = {}) {
+  if (place.supabase_album_sync_attempted_at == null) return null;
+
   const entries = Array.isArray(place.supabase_album_photos)
     ? place.supabase_album_photos
     : [];
   const syncedPhotos = entries
     .map((entry) => ({ entry, source: getGalleryPhotoSource(entry) }))
     .filter(({ source }) => isSupabaseStorageUrl(source));
-
-  if (!syncedPhotos.length) return null;
 
   const cover = syncedPhotos.find(({ source }) => isCoverPhoto(source));
   return {

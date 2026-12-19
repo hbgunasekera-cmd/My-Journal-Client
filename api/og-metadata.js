@@ -670,7 +670,7 @@ export default async function handler(req, res) {
       }
     } else {
       const params = new URLSearchParams({
-        select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos",
+        select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos,supabase_album_sync_attempted_at",
         status: "in.(done,Completed,Visited)",
         slug: `ilike.${cleanSlug}`,
         limit: "2",
@@ -681,7 +681,7 @@ export default async function handler(req, res) {
       if (!slugMatches.length) {
         const decodedName = decodedSlug.replace(/-/g, " ").replace(/[\\%_]/g, "\\$&");
         const fallbackParams = new URLSearchParams({
-          select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos",
+          select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos,supabase_album_sync_attempted_at",
           status: "in.(done,Completed,Visited)",
           place_name: `ilike.${decodedName}`,
           limit: "2",

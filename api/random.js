@@ -91,7 +91,7 @@ async function fetchDestinations() {
     const [places, videos] = await Promise.all([
       loadRows(() => supabase
         .from("travel_bucket_list")
-        .select("id, slug, place_name, cover_photo_url, album_photos, supabase_album_photos, status")
+        .select("id, slug, place_name, cover_photo_url, album_photos, supabase_album_photos, supabase_album_sync_attempted_at, status")
         .in("status", ["done", "Done", "completed", "Completed", "visited", "Visited"])),
       loadRows(() => supabase
         .from("hub_videos")

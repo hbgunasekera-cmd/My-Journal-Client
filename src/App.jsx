@@ -10586,7 +10586,7 @@ function App() {
         "ai_article_preview:ai_article->story",
       ];
       if (import.meta.env.DEV) {
-        placeFields.push("cover_photo_url", "album_photos", "supabase_album_photos");
+        placeFields.push("cover_photo_url", "album_photos", "supabase_album_photos", "supabase_album_sync_attempted_at");
       }
 
       const { data, error } = await supabaseClient

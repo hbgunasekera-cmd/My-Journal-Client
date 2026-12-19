@@ -41,7 +41,7 @@ async function loadPlace(slug) {
   if (!supabaseUrl || !supabaseKey) throw new Error("Gallery image service is not configured.");
 
   const supabase = createClient(supabaseUrl, supabaseKey);
-  const columns = "id,slug,place_name,status,cover_photo_url,album_photos,supabase_album_photos";
+  const columns = "id,slug,place_name,status,cover_photo_url,album_photos,supabase_album_photos,supabase_album_sync_attempted_at";
   let { data, error } = await supabase
     .from("travel_bucket_list")
     .select(columns)
