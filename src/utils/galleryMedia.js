@@ -5,6 +5,24 @@ export function getGalleryPhotoSource(photo) {
   return String(photo.url || photo.src || photo.image_url || "").trim();
 }
 
+function parseGalleryPhotoList(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string") return [];
+
+  const serialized = value.trim();
+  if (!serialized) return [];
+
+  try {
+    const parsed = JSON.parse(serialized);
+    if (Array.isArray(parsed)) return parsed;
+    if (typeof parsed === "string" && /^https?:\/\//i.test(parsed.trim())) return [parsed.trim()];
+  } catch {
+    // Older text values may contain a single URL rather than a JSON array.
+  }
+
+  return /^https?:\/\//i.test(serialized) ? [serialized] : [];
+}
+
 function isSupabaseStorageUrl(source) {
   try {
     const parsed = new URL(source);
@@ -41,9 +59,7 @@ function isCoverPhoto(source) {
 export function getSyncedAlbumPhotos(place = {}) {
   if (place.supabase_album_sync_attempted_at == null) return null;
 
-  const entries = Array.isArray(place.supabase_album_photos)
-    ? place.supabase_album_photos
-    : [];
+  const entries = parseGalleryPhotoList(place.supabase_album_photos);
   const syncedPhotos = entries
     .map((entry) => ({ entry, source: getGalleryPhotoSource(entry) }))
     .filter(({ source }) => isSupabaseStorageUrl(source));
@@ -61,7 +77,7 @@ export function getSyncedAlbumPhotos(place = {}) {
 export function getPlaceGalleryPhotos(place = {}) {
   const synced = getSyncedAlbumPhotos(place);
   if (synced) return synced.galleryPhotos;
-  return Array.isArray(place.album_photos) ? place.album_photos : [];
+  return parseGalleryPhotoList(place.album_photos);
 }
 
 /** Choose the card/hero cover, preferring the migrated Cover Photo asset. */

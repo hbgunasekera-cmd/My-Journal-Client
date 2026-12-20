@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
-import { getSyncedAlbumPhotos } from "../src/utils/galleryMedia.js";
+import { getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 
 const PAGE_SIZE = 1000;
 
@@ -116,12 +116,7 @@ export default async function handler(req, res) {
       const slug = generateSlug(place.slug || place.place_name);
       if (!slug || slugCounts.get(slug) !== 1) return [];
       const lastMod = formatDateOnly(place.created_at);
-      const syncedAlbum = getSyncedAlbumPhotos(place);
-      const photos = syncedAlbum
-        ? syncedAlbum.galleryPhotos
-        : Array.isArray(place.album_photos)
-          ? place.album_photos
-          : [];
+      const photos = getPlaceGalleryPhotos(place);
       const imageEntries = photos.flatMap((photo, index) => {
         if (!isSupportedImageSource(photo)) return [];
         const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg`;
