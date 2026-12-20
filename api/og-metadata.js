@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
 import {
   buildConciseLocationSchemaDescription,
@@ -262,6 +263,42 @@ function firstSocialImage(values, fallback) {
     if (imageUrl) return imageUrl;
   }
   return fallback;
+}
+
+function isGalleryProxySource(value) {
+  const source = extractImageUrl(value);
+  try {
+    const parsed = new URL(source);
+    const host = parsed.hostname.toLowerCase();
+    return parsed.protocol === "https:" && (
+      host === "googleusercontent.com" ||
+      host.endsWith(".googleusercontent.com") ||
+      host.endsWith(".supabase.co")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function buildLocationSocialImageUrl(baseUrl, place, placeName) {
+  const columnCover = place?.cover_photo_url;
+  const fallbackCover = getLocationHeroImageSource(place);
+  const source = isGalleryProxySource(columnCover) ? extractImageUrl(columnCover) : fallbackCover;
+  if (!isGalleryProxySource(source)) return "";
+
+  const slug = generateSlug(place?.slug || placeName);
+  if (!slug) return "";
+
+  const imageUrl = new URL("/api/gallery-photo", baseUrl);
+  imageUrl.searchParams.set("slug", slug);
+  imageUrl.searchParams.set("filename", "photo-00.jpg");
+  if (isGalleryProxySource(columnCover)) imageUrl.searchParams.set("cover", "column");
+  imageUrl.searchParams.set("render", "image");
+  imageUrl.searchParams.set(
+    "v",
+    createHash("sha256").update(source).digest("hex").slice(0, 16),
+  );
+  return imageUrl.href;
 }
 
 function truncateText(value, maxLength = 155) {
@@ -711,10 +748,7 @@ export default async function handler(req, res) {
         const schemaDescription = buildConciseLocationSchemaDescription(place);
         description = buildLocationMetaDescription(place, { isGallery: gallery });
         articleContentHtml = renderArticleContent(article);
-        const heroImageSource = getLocationHeroImageSource(place);
-        imageUrl = heroImageSource
-          ? `${baseUrl}/gallery/${generateSlug(place.slug || placeName)}/photo-00.jpg?render=image`
-          : "";
+        imageUrl = buildLocationSocialImageUrl(baseUrl, place, placeName);
         galleryImages = gallery && isCrawler
           ? []
           : getPlaceGalleryPhotos(place).slice(0, 50)
@@ -785,6 +819,7 @@ export default async function handler(req, res) {
       <meta property="og:description" content="${safeDescription}" />
       ${safeImageUrl ? `<meta property="og:image" content="${safeImageUrl}" />
       <meta property="og:image:secure_url" content="${safeImageUrl}" />
+      <meta property="og:image:type" content="image/jpeg" />
       <meta property="og:image:alt" content="${safeTitle}" />` : ""}
       ${videoTags}
       <meta name="twitter:card" content="summary_large_image" />
@@ -847,7 +882,7 @@ export default async function handler(req, res) {
       ? "no-store"
       : isNotFound
         ? "s-maxage=300, stale-while-revalidate=600"
-        : "s-maxage=3600, stale-while-revalidate=86400");
+        : "s-maxage=300, stale-while-revalidate=600");
     const status = isNotFound ? 404 : 200;
     return method === "HEAD" ? res.status(status).end() : res.status(status).send(html);
   } catch (error) {
