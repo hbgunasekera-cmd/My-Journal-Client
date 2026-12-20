@@ -1382,7 +1382,7 @@ export const buildAutomaticImageSEO = (
   // ---------------------------------------------------------------------
 
   const firstPartyPhotoUrl = getGalleryPhotoPath(placeSlug, imageNumber);
-  const existingGalleryPhotoPath = String(imageUrl).match(/^\/gallery\/[a-z0-9%-]+\/photo-\d{2,4}\.jpg(?:\?.*)?$/i)?.[0]?.split("?")[0];
+  const existingGalleryPhotoPath = String(imageUrl).match(/^\/gallery\/[a-z0-9%-]+\/photo-\d{2,4}\.jpg(?:\?.*)?$/i)?.[0];
   const optimizedUrl = import.meta.env.DEV
     ? getOptimizedUrl(imageUrl, 1200, 82)
     : existingGalleryPhotoPath
@@ -12726,16 +12726,27 @@ function App() {
         const galleryPhotos = Array.isArray(targetPlace.album_photos)
           ? targetPlace.album_photos
           : [];
-        const selectedPhoto = Number.isInteger(photoNumber) && photoNumber > 0
-          ? import.meta.env.DEV
-            ? galleryPhotos[photoNumber - 1]
-            : galleryPhotos.find((photo) =>
-              getPhotoSource(photo) === getGalleryPhotoPath(
-                getMediaSEOPlaceSlug(targetPlace),
-                photoNumber,
-              )
-            ) || null
-          : null;
+        let selectedPhoto = null;
+        if (Number.isInteger(photoNumber) && photoNumber > 0) {
+          if (import.meta.env.DEV) {
+            selectedPhoto = galleryPhotos[photoNumber - 1] || null;
+          } else {
+            const requestedPhotoPath = getGalleryPhotoPath(
+              getMediaSEOPlaceSlug(targetPlace),
+              photoNumber,
+            );
+            selectedPhoto = galleryPhotos.find((photo) => {
+              try {
+                return new URL(
+                  getPhotoSource(photo),
+                  window.location.origin,
+                ).pathname === requestedPhotoPath;
+              } catch {
+                return false;
+              }
+            }) || null;
+          }
+        }
         setInitialGalleryImage(selectedPhoto
           ? { placeId: targetPlace.id, url: getPhotoSource(selectedPhoto) }
           : null);

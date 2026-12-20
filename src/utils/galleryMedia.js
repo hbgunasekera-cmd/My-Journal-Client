@@ -57,7 +57,13 @@ function isCoverPhoto(source) {
  * Supabase album, even if that album is currently empty or incomplete.
  */
 export function getSyncedAlbumPhotos(place = {}) {
-  if (place.supabase_album_sync_attempted_at == null) return null;
+  const syncAttemptedAt = place.supabase_album_sync_attempted_at;
+  if (
+    syncAttemptedAt == null ||
+    (typeof syncAttemptedAt === "string" && !syncAttemptedAt.trim())
+  ) {
+    return null;
+  }
 
   const entries = parseGalleryPhotoList(place.supabase_album_photos);
   const syncedPhotos = entries

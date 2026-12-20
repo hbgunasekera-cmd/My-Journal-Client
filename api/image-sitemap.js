@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { createHash } from "node:crypto";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
 import { getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 
@@ -40,6 +41,10 @@ function formatDateOnly(value) {
 function getPhotoSource(photo) {
   if (typeof photo === "string") return photo.trim();
   return String(photo?.url || photo?.src || photo?.image_url || "").trim();
+}
+
+function getPhotoVersion(photo) {
+  return createHash("sha256").update(getPhotoSource(photo)).digest("hex").slice(0, 16);
 }
 
 function isSupportedImageSource(photo) {
@@ -119,7 +124,7 @@ export default async function handler(req, res) {
       const photos = getPlaceGalleryPhotos(place);
       const imageEntries = photos.flatMap((photo, index) => {
         if (!isSupportedImageSource(photo)) return [];
-        const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg`;
+        const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg?v=${getPhotoVersion(photo)}`;
         const record = photo && typeof photo === "object" ? photo : {};
         const title = record.title || record.alt || record.alt_text || `${place.place_name || "Sri Lanka destination"} photo ${index + 1}`;
         const caption = record.caption || record.description || "";

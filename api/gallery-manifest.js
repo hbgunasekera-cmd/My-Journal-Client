@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { createHash } from "node:crypto";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
 import { getPlaceCoverPhoto, getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 
@@ -21,6 +22,10 @@ function generateSlug(value) {
 function getPhotoSource(photo) {
   if (typeof photo === "string") return photo.trim();
   return String(photo?.url || photo?.src || photo?.image_url || "").trim();
+}
+
+function getPhotoVersion(photo) {
+  return createHash("sha256").update(getPhotoSource(photo)).digest("hex").slice(0, 16);
 }
 
 function isSupportedImageSource(photo) {
@@ -79,7 +84,7 @@ export default async function handler(req, res) {
       const photos = getPlaceGalleryPhotos(row);
       const photoUrls = photos.flatMap((photo, index) => (
         isSupportedImageSource(photo)
-          ? [`/gallery/${encodeURIComponent(slug)}/photo-${String(index + 1).padStart(2, "0")}.jpg`]
+          ? [`/gallery/${encodeURIComponent(slug)}/photo-${String(index + 1).padStart(2, "0")}.jpg?v=${getPhotoVersion(photo)}`]
           : []
       ));
       return [{
@@ -90,7 +95,7 @@ export default async function handler(req, res) {
     });
 
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=900");
+    res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=120");
     res.setHeader("X-Content-Type-Options", "nosniff");
     return res.status(200).json({ locations });
   } catch (error) {
