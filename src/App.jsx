@@ -636,12 +636,17 @@ const waitForOsrmRequestSlot = (signal) => {
 };
 
 const getOsrmRoadRouteCoordinates = async (validStops, signal) => {
+  const route = await getOsrmRoadRoute(validStops, signal);
+  return route.coordinates;
+};
+
+const getOsrmRoadRoute = async (validStops, signal) => {
   const coordinatePairs = validStops.map((stop) => [stop.longitude, stop.latitude]);
   const cacheKey = coordinatePairs.map(([longitude, latitude]) =>
     `${longitude.toFixed(6)},${latitude.toFixed(6)}`,
   ).join(';');
-  const cachedCoordinates = osrmRoadRouteCache.get(cacheKey);
-  if (cachedCoordinates) return cachedCoordinates;
+  const cachedRoute = osrmRoadRouteCache.get(cacheKey);
+  if (cachedRoute) return cachedRoute;
 
   await waitForOsrmRequestSlot(signal);
   const response = await fetch(
@@ -651,7 +656,8 @@ const getOsrmRoadRouteCoordinates = async (validStops, signal) => {
   if (!response.ok) throw new Error(`OpenStreetMap routing returned ${response.status}.`);
 
   const data = await response.json();
-  const coordinates = data?.routes?.[0]?.geometry?.coordinates;
+  const route = data?.routes?.[0];
+  const coordinates = route?.geometry?.coordinates;
   if (data?.code !== 'Ok' || !Array.isArray(coordinates) || coordinates.length < 2) {
     throw new Error(data?.message || 'OpenStreetMap routing returned no road geometry.');
   }
@@ -660,8 +666,16 @@ const getOsrmRoadRouteCoordinates = async (validStops, signal) => {
   if (osrmRoadRouteCache.size >= 100) {
     osrmRoadRouteCache.delete(osrmRoadRouteCache.keys().next().value);
   }
-  osrmRoadRouteCache.set(cacheKey, roadCoordinates);
-  return roadCoordinates;
+
+  const distanceKm = Number(route.distance);
+  const durationSeconds = Number(route.duration);
+  const roadRoute = {
+    coordinates: roadCoordinates,
+    distanceKm: Number.isFinite(distanceKm) ? distanceKm / 1000 : null,
+    durationMins: Number.isFinite(durationSeconds) ? Math.round(durationSeconds / 60) : null,
+  };
+  osrmRoadRouteCache.set(cacheKey, roadRoute);
+  return roadRoute;
 };
 
 const getRoadRouteCoordinates = async (stops, signal) => {
@@ -8082,9 +8096,6 @@ export const MapComponent = ({
   // Active Polyline Ref
   const routeLineRef = useRef(null);
 
-  // OpenRouteService API Key from environment variables
-  const ORS_KEY = import.meta.env.VITE_ORS_KEY;
-
   // Debounce user coordinates for routing to prevent API rate limits (HTTP 429)
   const debouncedUserCoords = useDebounce(userCoords, 3000);
 
@@ -8607,11 +8618,9 @@ export const MapComponent = ({
   // -------------------------------------------------------------
   // 3. Routing Engine
   //
-  // Tiered Strategy:
-  // OpenRouteService → Google Directions API
-  // → Straight-line fallback
-  //
-  // This remains independent of both search toggles.
+  // Use the throttled, cached OpenStreetMap road router. The Google
+  // Directions JavaScript service is not guaranteed to be loaded by the
+  // Places integration, so it is not a safe fallback here.
   // -------------------------------------------------------------
   useEffect(() => {
     if (
@@ -8637,30 +8646,6 @@ export const MapComponent = ({
       if (setRouteData) {
         setRouteData(null);
       }
-
-      return;
-    }
-
-    const destinationPlace =
-      selectedRoute[
-      selectedRoute.length - 1
-      ];
-
-    const destLat =
-      destinationPlace?.latitude ??
-      destinationPlace?.lat;
-
-    const destLng =
-      destinationPlace?.longitude ??
-      destinationPlace?.lng;
-
-    if (
-      destLat == null ||
-      destLng == null
-    ) {
-      console.warn(
-        'Invalid destination coordinates for route calculation.'
-      );
 
       return;
     }
@@ -8698,259 +8683,58 @@ export const MapComponent = ({
         );
       };
 
-    // -----------------------------------------------------------
-    // 2. Fallback Service: Google Directions API
-    // -----------------------------------------------------------
-    const calculateGoogleDirections =
-      () => {
-        if (
-          !window.google ||
-          !window.google.maps
-        ) {
-          console.warn(
-            'Google Maps API unavailable; using straight-line fallback.'
-          );
+    const validStops = [
+      {
+        latitude: Number(debouncedUserCoords.lat),
+        longitude: Number(debouncedUserCoords.lng),
+      },
+      ...selectedRoute.map((place) => ({
+        latitude: Number(place.latitude ?? place.lat),
+        longitude: Number(place.longitude ?? place.lng),
+      })),
+    ].filter((stop) =>
+      Number.isFinite(stop.latitude) &&
+      Number.isFinite(stop.longitude) &&
+      stop.latitude >= -90 && stop.latitude <= 90 &&
+      stop.longitude >= -180 && stop.longitude <= 180,
+    );
 
-          renderStraightLineFallback();
-          return;
-        }
-
-        const directionsService =
-          new window.google.maps.DirectionsService();
-
-        const origin =
-          new window.google.maps.LatLng(
-            debouncedUserCoords.lat,
-            debouncedUserCoords.lng
-          );
-
-        const destination =
-          new window.google.maps.LatLng(
-            destLat,
-            destLng
-          );
-
-        const waypoints =
-          selectedRoute
-            .slice(0, -1)
-            .reduce(
-              (acc, p) => {
-                const lat =
-                  p.latitude ?? p.lat;
-
-                const lng =
-                  p.longitude ?? p.lng;
-
-                if (
-                  lat != null &&
-                  lng != null
-                ) {
-                  acc.push({
-                    location:
-                      new window.google.maps.LatLng(
-                        lat,
-                        lng
-                      ),
-                    stopover: true
-                  });
-                }
-
-                return acc;
-              },
-              []
-            );
-
-        directionsService.route(
-          {
-            origin,
-            destination,
-            waypoints,
-            optimizeWaypoints: false,
-            travelMode:
-              window.google.maps
-                .TravelMode.DRIVING
-          },
-          (
-            response,
-            status
-          ) => {
-            if (
-              status === 'OK' &&
-              response?.routes?.[0]
-            ) {
-              const route =
-                response.routes[0];
-
-              const pathCoords =
-                route.overview_path.map(
-                  p => [
-                    p.lat(),
-                    p.lng()
-                  ]
-                );
-
-              let totalDistMeters = 0;
-              let totalTimeSecs = 0;
-
-              route.legs.forEach(
-                leg => {
-                  totalDistMeters +=
-                    leg.distance.value;
-
-                  totalTimeSecs +=
-                    leg.duration.value;
-                }
-              );
-
-              const distKm =
-                (
-                  totalDistMeters /
-                  1000
-                ).toFixed(1);
-
-              renderPolyline(
-                pathCoords
-              );
-
-              updateRouteMetrics(
-                distKm,
-                Math.round(
-                  totalTimeSecs /
-                  60
-                ),
-                pathCoords
-              );
-            } else {
-              console.warn(
-                'Google Directions Request failed:',
-                status
-              );
-
-              renderStraightLineFallback();
-            }
-          }
-        );
-      };
-
-    // -----------------------------------------------------------
-    // 1. Primary Service: OpenRouteService (Free)
-    // -----------------------------------------------------------
-    const calculateORS =
-      async () => {
-        try {
-          const coordsList = [
-            [
-              debouncedUserCoords.lng,
-              debouncedUserCoords.lat
-            ]
-          ];
-
-          selectedRoute.forEach(
-            p => {
-              const lat =
-                p.latitude ?? p.lat;
-
-              const lng =
-                p.longitude ?? p.lng;
-
-              if (
-                lat != null &&
-                lng != null
-              ) {
-                coordsList.push([
-                  lng,
-                  lat
-                ]);
-              }
-            }
-          );
-
-          const response =
-            await fetch(
-              'https://api.openrouteservice.org/v2/directions/driving-car/geojson',
-              {
-                method: 'POST',
-                headers: {
-                  'Authorization':
-                    ORS_KEY,
-                  'Content-Type':
-                    'application/json'
-                },
-                body: JSON.stringify({
-                  coordinates:
-                    coordsList
-                })
-              }
-            );
-
-          if (!response.ok) {
-            throw new Error(
-              `ORS HTTP Error: ${response.status}`
-            );
-          }
-
-          const data =
-            await response.json();
-
-          const route =
-            data.features[0];
-
-          const pathCoords =
-            route.geometry.coordinates.map(
-              coord => [
-                coord[1],
-                coord[0]
-              ]
-            );
-
-          const distKm =
-            (
-              route.properties
-                .summary.distance /
-              1000
-            ).toFixed(1);
-
-          const durationMins =
-            Math.round(
-              route.properties
-                .summary.duration /
-              60
-            );
-
-          renderPolyline(
-            pathCoords
-          );
-
-          updateRouteMetrics(
-            distKm,
-            durationMins,
-            pathCoords
-          );
-        } catch (error) {
-          console.warn(
-            'OpenRouteService failed. Falling back to Google Directions API...',
-            error
-          );
-
-          calculateGoogleDirections();
-        }
-      };
-
-    // -----------------------------------------------------------
-    // Trigger primary service if key exists;
-    // otherwise jump to secondary fallback
-    // -----------------------------------------------------------
-    if (ORS_KEY) {
-      calculateORS();
-    } else {
-      calculateGoogleDirections();
+    if (validStops.length < 2) {
+      console.warn('At least two valid coordinates are required to draw the route.');
+      return;
     }
+
+    const abortController = new AbortController();
+    let isCurrent = true;
+
+    const calculateOpenStreetMapRoute = async () => {
+      try {
+        const route = await getOsrmRoadRoute(validStops, abortController.signal);
+        if (!isCurrent || abortController.signal.aborted || !mapInstance.current) return;
+
+        renderPolyline(route.coordinates);
+        updateRouteMetrics(
+          route.distanceKm == null ? 0 : route.distanceKm.toFixed(1),
+          route.durationMins ?? 0,
+          route.coordinates,
+        );
+      } catch (error) {
+        if (!isCurrent || abortController.signal.aborted || error?.name === 'AbortError') return;
+        console.warn('OpenStreetMap road routing is unavailable; showing the route as a straight line.', error);
+        renderStraightLineFallback();
+      }
+    };
+
+    void calculateOpenStreetMapRoute();
+    return () => {
+      isCurrent = false;
+      abortController.abort();
+    };
   }, [
     selectedRoute,
     debouncedUserCoords,
     setRouteData,
     setRouteDistance,
-    ORS_KEY,
     updateRouteMetrics,
   ]);
 
