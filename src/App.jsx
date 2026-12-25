@@ -67,6 +67,7 @@ import {
   CloudFog,
   CloudLightning,
   CloudRain,
+  Download,
   Globe,
   GripVertical,
   Heart,
@@ -5260,22 +5261,30 @@ export const PhotoGallery = React.memo(
       }
     }, [activeIndex, buildPartnerPhotoUrl, copyTextToClipboard]);
 
-    const copyAllPartnerPhotoUrls = useCallback(async (event) => {
+    const downloadAllPartnerPhotoUrls = useCallback((event) => {
       event?.stopPropagation();
       try {
         const photoLinks = normalizedPhotos
           .map((_, index) => buildPartnerPhotoUrl(index + 1))
           .join("\n");
-        await copyTextToClipboard(photoLinks);
-        toast.success(`${normalizedPhotos.length} photo links copied.`);
+        const file = new Blob([photoLinks], { type: "text/plain;charset=utf-8" });
+        const fileUrl = URL.createObjectURL(file);
+        const downloadLink = document.createElement("a");
+        downloadLink.href = fileUrl;
+        downloadLink.download = `${gallerySlug}-photo-links.txt`;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+        window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+        toast.success(`${normalizedPhotos.length} photo links downloaded.`);
       } catch (error) {
         reportClientError(error, {
           errorType: "user_action_error",
-          context: { operation: "copy_all_partner_photo_urls" },
+          context: { operation: "download_all_partner_photo_urls" },
         });
-        toast.error("Could not copy the photo links. Please try again.");
+        toast.error("Could not download the photo links. Please try again.");
       }
-    }, [buildPartnerPhotoUrl, copyTextToClipboard, normalizedPhotos]);
+    }, [buildPartnerPhotoUrl, gallerySlug, normalizedPhotos]);
 
 
     // ==========================================================
@@ -5784,6 +5793,19 @@ export const PhotoGallery = React.memo(
 
           <div className="flex items-center gap-3">
 
+            {isPartnerGallery && (
+              <button
+                type="button"
+                onClick={downloadAllPartnerPhotoUrls}
+                aria-label="Download all photo links as a text file"
+                title="Download all photo links as a text file"
+                className="h-12 px-3 flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white transition-all shadow-sm hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <Download className="w-5 h-5" aria-hidden="true" />
+                <span className="hidden text-xs font-semibold sm:inline">Copy links</span>
+              </button>
+            )}
+
             {/* =================================================
                 LIKE
             ================================================== */}
@@ -5800,19 +5822,6 @@ export const PhotoGallery = React.memo(
               >
                 <Heart className={`w-5 h-5 ${likeState?.isUserLiked ? "fill-current" : ""}`} aria-hidden="true" />
                 <span className="text-xs font-semibold tabular-nums">{likeState?.count || 0}</span>
-              </button>
-            )}
-
-            {isPartnerGallery && (
-              <button
-                type="button"
-                onClick={copyAllPartnerPhotoUrls}
-                aria-label="Copy All Photo Links"
-                title="Copy All Photo Links"
-                className="h-12 px-3 flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white transition-all shadow-sm hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              >
-                <ClipboardCopy className="w-5 h-5" aria-hidden="true" />
-                <span className="hidden text-xs font-semibold sm:inline">Copy links</span>
               </button>
             )}
 
