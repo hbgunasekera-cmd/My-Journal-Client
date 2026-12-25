@@ -5212,44 +5212,70 @@ export const PhotoGallery = React.memo(
         && params.get("utm_medium") === "partner-referral";
     })();
 
-    const copyPartnerPhotoUrl = useCallback(async (event) => {
-      event?.stopPropagation();
-      if (activeIndex === null) return;
-
+    const buildPartnerPhotoUrl = useCallback((photoNumber) => {
       const photoUrl = new URL(
-        getGalleryPhotoPath(gallerySlug, activeIndex + 1),
+        getGalleryPhotoPath(gallerySlug, photoNumber),
         window.location.origin,
       );
       photoUrl.searchParams.set("render", "image");
       photoUrl.searchParams.set("wm", "5");
       photoUrl.searchParams.set("utm_source", "media-partnership");
       photoUrl.searchParams.set("utm_medium", "partner-referral");
+      return photoUrl.href;
+    }, [gallerySlug]);
 
+    const copyTextToClipboard = useCallback(async (text) => {
       try {
-        await navigator.clipboard.writeText(photoUrl.href);
-        toast.success("Watermarked partner photo URL copied.");
-      } catch (error) {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard API is unavailable.");
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.setAttribute("readonly", "");
+        textArea.style.position = "fixed";
+        textArea.style.left = "-9999px";
+        document.body.appendChild(textArea);
         try {
-          const textArea = document.createElement("textarea");
-          textArea.value = photoUrl.href;
-          textArea.setAttribute("readonly", "");
-          textArea.style.position = "fixed";
-          textArea.style.left = "-9999px";
-          document.body.appendChild(textArea);
           textArea.select();
-          const copied = document.execCommand("copy");
+          if (!document.execCommand("copy")) throw new Error("Clipboard access was denied.");
+        } finally {
           document.body.removeChild(textArea);
-          if (!copied) throw new Error("Clipboard access was denied.");
-          toast.success("Watermarked partner photo URL copied.");
-        } catch (copyError) {
-          reportClientError(copyError, {
-            errorType: "user_action_error",
-            context: { operation: "copy_partner_watermarked_photo_url" },
-          });
-          toast.error("Could not copy the photo URL. Please try again.");
         }
       }
-    }, [activeIndex, gallerySlug]);
+    }, []);
+
+    const copyPartnerPhotoUrl = useCallback(async (event) => {
+      event?.stopPropagation();
+      if (activeIndex === null) return;
+
+      try {
+        await copyTextToClipboard(buildPartnerPhotoUrl(activeIndex + 1));
+        toast.success("Photo link copied.");
+      } catch (error) {
+        reportClientError(error, {
+          errorType: "user_action_error",
+          context: { operation: "copy_partner_photo_url" },
+        });
+        toast.error("Could not copy the photo link. Please try again.");
+      }
+    }, [activeIndex, buildPartnerPhotoUrl, copyTextToClipboard]);
+
+    const copyAllPartnerPhotoUrls = useCallback(async (event) => {
+      event?.stopPropagation();
+      try {
+        const photoLinks = normalizedPhotos
+          .map((_, index) => buildPartnerPhotoUrl(index + 1))
+          .join("\n");
+        await copyTextToClipboard(photoLinks);
+        toast.success(`${normalizedPhotos.length} photo links copied.`);
+      } catch (error) {
+        reportClientError(error, {
+          errorType: "user_action_error",
+          context: { operation: "copy_all_partner_photo_urls" },
+        });
+        toast.error("Could not copy the photo links. Please try again.");
+      }
+    }, [buildPartnerPhotoUrl, copyTextToClipboard, normalizedPhotos]);
 
 
     // ==========================================================
@@ -5777,6 +5803,19 @@ export const PhotoGallery = React.memo(
               </button>
             )}
 
+            {isPartnerGallery && (
+              <button
+                type="button"
+                onClick={copyAllPartnerPhotoUrls}
+                aria-label="Copy All Photo Links"
+                title="Copy All Photo Links"
+                className="h-12 px-3 flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white transition-all shadow-sm hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <ClipboardCopy className="w-5 h-5" aria-hidden="true" />
+                <span className="hidden text-xs font-semibold sm:inline">Copy links</span>
+              </button>
+            )}
+
             {/* =================================================
                 SHARE
             ================================================== */}
@@ -6169,8 +6208,8 @@ export const PhotoGallery = React.memo(
                     type="button"
                     className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-emerald-600 text-white transition hover:bg-emerald-500"
                     onClick={copyPartnerPhotoUrl}
-                    aria-label="Copy watermarked photo URL for approved partner use"
-                    title="Copy watermarked partner photo URL"
+                    aria-label="Copy Photo Link"
+                    title="Copy Photo Link"
                   >
                     <ClipboardCopy className="w-5 h-5" aria-hidden="true" />
                   </button>
