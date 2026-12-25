@@ -13190,6 +13190,7 @@ function App() {
         <MediaPartnershipsPage
           places={places}
           isLoading={!hasLoadedPlaces}
+          supabaseClient={supabaseClient}
           getGalleryUrl={(place) => `/gallery/${getMediaSEOPlaceSlug(place)}`}
           getCoverImageUrl={(place) => `${getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0)}?render=image&wm=5`}
           onBack={handleCloseMediaPage}

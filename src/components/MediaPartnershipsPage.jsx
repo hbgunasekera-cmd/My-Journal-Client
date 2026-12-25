@@ -30,11 +30,12 @@ function getGallerySelectionKey(place) {
   return String(place?.id || place?.slug || place?.place_name || "");
 }
 
-export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, onBack }) {
+export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, supabaseClient, onBack }) {
   const [search, setSearch] = useState("");
   const [selectedGalleryKeys, setSelectedGalleryKeys] = useState([]);
   const [requestError, setRequestError] = useState("");
   const [emailNotice, setEmailNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [request, setRequest] = useState({
     organisation: "",
     email: "",
@@ -88,8 +89,9 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
     window.open(publicGalleryUrl.href, "_blank", "noopener,noreferrer");
   };
 
-  const submitRequest = (event) => {
+  const submitRequest = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
     if (request.galleryScope === "selected" && selectedGalleries.length === 0) {
       setRequestError("Add at least one destination to your request.");
       setEmailNotice("");
@@ -144,7 +146,42 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
 
     const subject = encodeURIComponent("My Journal photography partnership request");
     const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(body)}`;
+    setIsSubmitting(true);
+
+    let insertPromise;
+    try {
+      if (!supabaseClient) throw new Error("Database connection is unavailable.");
+      insertPromise = supabaseClient.from("media_partner_requests").insert([{
+        organisation: request.organisation.trim(),
+        contact_email: request.email.trim(),
+        publication_url: publicationUrl,
+        request_scope: request.galleryScope,
+        requested_locations: requestedLocationNames,
+        intended_use: request.intendedUse.trim(),
+        additional_message: request.message.trim() || null,
+      }]);
+    } catch (error) {
+      insertPromise = Promise.resolve({ error });
+    }
+
+    // Open the mail composer during the original click gesture so browsers do
+    // not block it while the database request is in flight.
     window.open(mailtoUrl, "_blank", "noopener,noreferrer");
+
+    try {
+      const { error } = await insertPromise;
+      if (error) throw error;
+      const attachmentNotice = isAllPublishedSelected
+        ? ""
+        : `Downloaded ${locationsFileName}. Attach it to the email draft before sending. `;
+      setEmailNotice(`${attachmentNotice}Request recorded and awaiting review.`);
+      setRequestError("");
+    } catch (error) {
+      console.error("Media partnership request could not be recorded:", error);
+      setRequestError("The email draft opened, but we could not record this request. Please try again or contact My Journal directly.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -302,8 +339,8 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
             </div>
             <p className="mt-4 text-[11px] leading-5 text-slate-500">The email draft opens in your email application addressed to {CONTACT_EMAIL}. For selected locations, attach the downloaded text file before sending.</p>
             {emailNotice && <p role="status" className="mt-2 text-xs font-semibold text-emerald-800">{emailNotice}</p>}
-            <button type="submit" className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200 sm:w-auto">
-              Prepare email request <Mail className="h-4 w-4" aria-hidden="true" />
+            <button type="submit" disabled={isSubmitting} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200 disabled:cursor-wait disabled:opacity-70 sm:w-auto">
+              {isSubmitting ? "Recording request…" : "Prepare email request"} <Mail className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
         </div>
