@@ -477,10 +477,11 @@ export default async function handler(req, res) {
   const routeType = String(rawType || "place").toLowerCase();
   const rawSlug = typeof rawSlugValue === "string" ? rawSlugValue : "";
   const videoGallery = routeType === "video-gallery";
+  const mediaPage = routeType === "media";
   const videoRoute = routeType === "videos" || routeType === "video";
   const placeRoute = routeType === "place" || routeType === "gallery";
 
-  if ((!videoGallery && !rawSlug) || (!videoGallery && !videoRoute && !placeRoute)) {
+  if ((!mediaPage && !videoGallery && !rawSlug) || (!mediaPage && !videoGallery && !videoRoute && !placeRoute)) {
     return res.status(404).end("Not Found");
   }
 
@@ -493,16 +494,20 @@ export default async function handler(req, res) {
     return res.status(500).end("Site metadata configuration error.");
   }
 
-  const pathType = videoRoute || videoGallery ? "videos" : routeType;
+  const pathType = mediaPage ? "media" : videoRoute || videoGallery ? "videos" : routeType;
   const decodedSlug = safeDecode(rawSlug);
-  const cleanSlug = videoRoute
+  const cleanSlug = mediaPage
+    ? ""
+    : videoRoute
     ? decodedSlug.toLowerCase()
     : generateSlug(decodedSlug);
   const userAgent = String(req.headers?.["user-agent"] || "");
   const isCrawler = CRAWLER_USER_AGENT.test(userAgent);
-  let canonicalUrl = videoGallery
-    ? `${baseUrl}/videos`
-    : `${baseUrl}/${pathType}/${encodeURIComponent(cleanSlug)}`;
+  let canonicalUrl = mediaPage
+    ? `${baseUrl}/media`
+    : videoGallery
+      ? `${baseUrl}/videos`
+      : `${baseUrl}/${pathType}/${encodeURIComponent(cleanSlug)}`;
 
   // Vercel routes crawler requests through this HTML renderer based on the
   // user agent. Keep CDN caches from serving the reduced crawler page to
@@ -522,7 +527,7 @@ export default async function handler(req, res) {
   // so crawler rendering cannot silently fall back to index.html's homepage
   // canonical. Human visitors still receive the SPA shell; React then opens
   // the requested video inside the Video Hub UI.
-  if (videoRoute && !isCrawler) {
+  if ((videoRoute || mediaPage) && !isCrawler) {
     try {
       const indexResponse = await fetch(`${baseUrl}/index.html`);
       if (!indexResponse.ok) throw new Error(`Index document fetch failed (${indexResponse.status}).`);
@@ -531,14 +536,16 @@ export default async function handler(req, res) {
       res.setHeader("Cache-Control", "no-store");
       return method === "HEAD" ? res.status(200).end() : res.status(200).send(html);
     } catch (error) {
-      console.error("Video app shell fetch failed:", error);
+      console.error("Media or video app shell fetch failed:", error);
       res.setHeader("Cache-Control", "no-store");
       return res.status(503).end("Video page is temporarily unavailable.");
     }
   }
 
-  const { supabaseUrl, supabaseKey } = getSupabaseServerConfig();
-  if (!supabaseUrl || !supabaseKey) {
+  const { supabaseUrl, supabaseKey } = mediaPage
+    ? { supabaseUrl: null, supabaseKey: null }
+    : getSupabaseServerConfig();
+  if (!mediaPage && (!supabaseUrl || !supabaseKey)) {
     console.error("OG metadata Supabase configuration is missing.", {
       hasUrl: Boolean(supabaseUrl),
       hasKey: Boolean(supabaseKey),
@@ -558,10 +565,47 @@ export default async function handler(req, res) {
   let articleContentHtml = "";
   let videoDescriptionHtml = "";
   let videoGalleryItems = [];
+  let mediaPageContentHtml = "";
   let galleryImages = [];
 
   try {
-    if (videoGallery) {
+    if (mediaPage) {
+      title = "Media & Photography Partnerships | My Journal";
+      description = "Explore My Journal's Sri Lankan destination photography and discover opportunities for hotel, travel website and tourism content partnerships.";
+      canonicalUrl = `${baseUrl}/media`;
+      pageSchema = {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": `${baseUrl}/#website`,
+            "name": "My Journal",
+            "url": `${baseUrl}/`,
+          },
+          {
+            "@type": "WebPage",
+            "@id": `${canonicalUrl}#webpage`,
+            "url": canonicalUrl,
+            "name": title,
+            "description": description,
+            "isPartOf": { "@id": `${baseUrl}/#website` },
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": `${canonicalUrl}#breadcrumb`,
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "My Journal", "item": `${baseUrl}/` },
+              { "@type": "ListItem", "position": 2, "name": "Media & Photography Partnerships", "item": canonicalUrl },
+            ],
+          },
+        ],
+      };
+      mediaPageContentHtml = `
+        <section><h2>Destination galleries</h2><p>Browse My Journal's public galleries to explore photographs of personally visited destinations in Sri Lanka. Public gallery previews are watermarked and are not a grant of reuse permission.</p></section>
+        <section><h2>Photography usage and attribution</h2><p>Photographs remain the property of their respective copyright owners. Written approval is required before publication. Approved photographs must credit Photography by My Journal and link to the corresponding destination gallery. Permission is normally non-exclusive and limited to the reviewed website and purpose.</p><p>Unless separately approved, photographs may not be resold, redistributed, sublicensed, uploaded to stock-photo platforms, or used without attribution. Reasonable resizing and cropping may be allowed when credit remains visible and the image's meaning is preserved.</p></section>
+        <section><h2>Request photography</h2><p>Partners can email the organisation name, contact details, destination gallery URL, publication website and intended use to <a href="mailto:my.journal.view@gmail.com">my.journal.view@gmail.com</a>. Sending a request does not automatically grant permission. Approved image files are shared separately after review.</p></section>
+        <section><h2>Content discovery resources</h2><ul><li><a href="${baseUrl}/api/feed">Articles RSS feed</a></li><li><a href="${baseUrl}/api/video-feed">Video RSS feed</a></li><li><a href="${baseUrl}/sitemap.xml">Main sitemap</a></li><li><a href="${baseUrl}/page-sitemap.xml">Page sitemap</a></li><li><a href="${baseUrl}/article-sitemap.xml">Article sitemap</a></li><li><a href="${baseUrl}/image-sitemap.xml">Image sitemap</a></li><li><a href="${baseUrl}/video-sitemap.xml">Video sitemap</a></li></ul><p>Sitemaps support search-engine discovery; they are not photo-download catalogues.</p></section>`;
+    } else if (videoGallery) {
       title = "Aerial & Video Journal | My Journal";
       description = "Watch aerial drone perspectives, backcountry video journals, terrain footage, trails, waterfalls and natural landscapes across Sri Lanka.";
       const videoParams = new URLSearchParams({
@@ -797,6 +841,7 @@ export default async function handler(req, res) {
     const safeDescription = escapeHtml(description);
     const safeImageUrl = escapeHtml(imageUrl);
     const safeCanonicalUrl = escapeHtml(canonicalUrl);
+    const imageContentType = imageUrl.endsWith("/my-journal-logo.png") ? "image/png" : "image/jpeg";
     const robotsTag = isNotFound
       ? '<meta name="robots" content="noindex, follow" />'
       : '<meta name="robots" content="index, follow, max-image-preview:large" />';
@@ -819,7 +864,7 @@ export default async function handler(req, res) {
       <meta property="og:description" content="${safeDescription}" />
       ${safeImageUrl ? `<meta property="og:image" content="${safeImageUrl}" />
       <meta property="og:image:secure_url" content="${safeImageUrl}" />
-      <meta property="og:image:type" content="image/jpeg" />
+      <meta property="og:image:type" content="${imageContentType}" />
       <meta property="og:image:alt" content="${safeTitle}" />` : ""}
       ${videoTags}
       <meta name="twitter:card" content="summary_large_image" />
@@ -867,7 +912,7 @@ export default async function handler(req, res) {
     const videoListContent = videoGalleryItems.map((video) =>
       `<article><a href="${escapeHtml(video.pageUrl)}"><img src="${escapeHtml(video.imageUrl)}" alt="${escapeHtml(video.title)}" style="display:block;width:100%;height:auto;max-height:420px;object-fit:cover" loading="lazy" /><h2>${escapeHtml(video.title)}</h2></a><p>${escapeHtml(video.description)}</p></article>`,
     ).join("");
-    const richTextContent = [articleContentHtml, videoDescriptionHtml, videoListContent]
+    const richTextContent = [mediaPageContentHtml, articleContentHtml, videoDescriptionHtml, videoListContent]
       .filter(Boolean)
       .join("");
     const crawlerBody = `<div id="root"><main style="max-width:1100px;margin:0 auto;padding:28px 20px;font-family:system-ui,-apple-system,sans-serif;color:#334155;line-height:1.5"><article>${mediaContent}<h1 style="margin:20px 0 8px;font-size:clamp(24px,4vw,34px);line-height:1.2">${safeTitle}</h1><p style="max-width:760px;margin:0 auto 24px;font-size:13px;line-height:1.5;color:#64748b">${safeDescription}</p>${richTextContent}</article></main></div>`;

@@ -114,6 +114,17 @@
       "destination": "/api/og-metadata?type=videos&slug=:slug"
     },
     {
+      "source": "/media",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(bot|crawler|spider|twitterbot|facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|meta-webindexer|whatsapp|telegram|pinterest|linkedin|slack|discord|instagram|tiktok|bingbot|googlebot|google-inspectiontool|googleother|gptbot|chatgpt-user|perplexity|claudebot|microsoftpreview).*"
+        }
+      ],
+      "destination": "/api/og-metadata?type=media"
+    },
+    {
       "source": "/:type([vV]ideos)",
       "has": [
         {

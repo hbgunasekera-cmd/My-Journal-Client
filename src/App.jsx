@@ -101,6 +101,7 @@ import {
 // 6. LOCAL UTILITIES, COMPONENTS & LOCALIZATION CONFIG
 // =======================================================================
 import './i18n.js';
+import MediaPartnershipsPage from './components/MediaPartnershipsPage.jsx';
 
 // =======================================================================
 // 7. CONFIGURATION & INITIALIZATION
@@ -854,6 +855,7 @@ const getInitialAppRouteState = () => {
     isAddOpen: false,
     isBucketListOpen: false,
     isSupportPageOpen: false,
+    isMediaPageOpen: false,
   };
   if (typeof window === "undefined") return initialState;
 
@@ -878,6 +880,9 @@ const getInitialAppRouteState = () => {
   }
   if (path === SUPPORT_PAGE_PATH) {
     return { ...initialState, isSupportPageOpen: true };
+  }
+  if (path === "/media") {
+    return { ...initialState, isMediaPageOpen: true };
   }
   return initialState;
 };
@@ -2324,6 +2329,7 @@ export const injectJSONLDSchema = (
     isGallery = false,
     isVideo = false,
     isVideoGallery = false,
+    isMediaPage = false,
     isLegalPage = false,
     isSupportPage = false,
     legalView = 'privacy',
@@ -2440,6 +2446,39 @@ export const injectJSONLDSchema = (
               name: SUPPORT_PAGE_METADATA.name,
               item: supportCanonicalUrl,
             },
+          ],
+        },
+      ],
+    });
+    return;
+  }
+
+  if (isMediaPage) {
+    const mediaCanonicalUrl = canonicalUrl || `${BASE_URL}/media`;
+    const websiteId = `${BASE_URL}/#website`;
+    writeSchema({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          '@id': websiteId,
+          name: 'My Journal',
+          url: `${BASE_URL}/`,
+        },
+        {
+          '@type': 'WebPage',
+          '@id': `${mediaCanonicalUrl}#webpage`,
+          url: mediaCanonicalUrl,
+          name: MEDIA_PAGE_METADATA.title,
+          description: MEDIA_PAGE_METADATA.description,
+          isPartOf: { '@id': websiteId },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          '@id': `${mediaCanonicalUrl}#breadcrumb`,
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'My Journal', item: `${BASE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: 'Media & Photography Partnerships', item: mediaCanonicalUrl },
           ],
         },
       ],
@@ -3027,6 +3066,12 @@ const SUPPORT_PAGE_METADATA = {
   description: 'Support My Journal, a personal travel journal documenting explored destinations across Sri Lanka through original photography and field guides.',
 };
 
+const MEDIA_PAGE_METADATA = {
+  title: 'Media & Photography Partnerships | My Journal',
+  name: 'Media & Photography Partnerships',
+  description: "Explore My Journal's Sri Lankan destination photography and discover opportunities for hotel, travel website and tourism content partnerships.",
+};
+
 
 /**
  * Centralized SEO manager for My Journal.
@@ -3077,6 +3122,7 @@ export const updateSEO = (
     isSuggestSpot = false,
     isPlanner = false,
     isBucketList = false,
+    isMediaPage = false,
     isLegalPage = false,
     isSupportPage = false,
     legalView = 'privacy',
@@ -3202,6 +3248,13 @@ export const updateSEO = (
     ogTitle = SUPPORT_PAGE_METADATA.title;
     description = SUPPORT_PAGE_METADATA.description;
     rawCanonicalUrl = `${BASE_URL}${SUPPORT_PAGE_PATH}`;
+  }
+
+  else if (isMediaPage) {
+    title = MEDIA_PAGE_METADATA.title;
+    ogTitle = MEDIA_PAGE_METADATA.title;
+    description = MEDIA_PAGE_METADATA.description;
+    rawCanonicalUrl = `${BASE_URL}/media`;
   }
 
   else if (isLegalPage && LEGAL_PAGE_METADATA[legalView]) {
@@ -3819,6 +3872,8 @@ export const updateSEO = (
 
         isSupportPage,
 
+        isMediaPage,
+
         legalView,
 
         photos:
@@ -4334,6 +4389,9 @@ export const logVisit = async (path = null) => {
 
   } else if (lowerPath === '/terms') {
     loggingPath = 'Terms & Conditions';
+
+  } else if (lowerPath === '/media') {
+    loggingPath = 'Media & Photography Partnerships';
 
   } else if (
     lowerPath === '/bucket list' ||
@@ -9677,6 +9735,7 @@ function App() {
   const hasLoggedPlanOpen = useRef(false);
   const hasLoggedBucketListOpen = useRef(false);
   const hasLoggedSupportPageOpen = useRef(false);
+  const hasLoggedMediaPageOpen = useRef(false);
   const lastLoggedLegalViewRef = useRef(null);
   const pendingAddVisitTypeRef = useRef(initialAddVisitType);
   const hasLoggedMainPageRef = useRef(false);
@@ -9735,6 +9794,7 @@ function App() {
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(initialRouteState.isPrivacyOpen);
   const [legalView, setLegalView] = useState(initialRouteState.legalView);
   const [isSupportPageOpen, setIsSupportPageOpen] = useState(initialRouteState.isSupportPageOpen);
+  const [isMediaPageOpen, setIsMediaPageOpen] = useState(initialRouteState.isMediaPageOpen);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
 
   // ============================================================================
@@ -11966,6 +12026,23 @@ function App() {
     }
   };
 
+  const handleOpenMediaPage = () => {
+    setIsMediaPageOpen(true);
+    setIsSocialOpen(false);
+    setIsEngineOpen(false);
+    if (window.location.pathname.toLowerCase() !== '/media') {
+      window.history.pushState({ mediaPage: true }, '', '/media');
+    }
+  };
+
+  const handleCloseMediaPage = (event) => {
+    event?.preventDefault?.();
+    setIsMediaPageOpen(false);
+    if (window.location.pathname.toLowerCase() === '/media') {
+      window.history.replaceState({}, '', '/');
+    }
+  };
+
   const handleJumpToSiteFooter = () => {
     setIsFilterOpen(false);
     setIsJumpingToSiteFooter(true);
@@ -12099,11 +12176,21 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const syncMediaPageFromLocation = () => {
+      const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+      setIsMediaPageOpen(currentPath === '/media');
+    };
+
+    window.addEventListener('popstate', syncMediaPageFromLocation);
+    return () => window.removeEventListener('popstate', syncMediaPageFromLocation);
+  }, []);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const hasSeenPrompt = readLocalStorage('myjournal_newsletter_prompted');
     if (hasSeenPrompt) return;
 
-    const isFeatureActive = isArticleOpen || activeId !== null || isPlannerOpen || isAddOpen;
+    const isFeatureActive = isArticleOpen || activeId !== null || isPlannerOpen || isAddOpen || isMediaPageOpen;
     let timer;
 
     if (isFeatureActive) {
@@ -12113,7 +12200,7 @@ function App() {
     }
 
     return () => clearTimeout(timer);
-  }, [isArticleOpen, activeId, isPlannerOpen, isAddOpen]);
+  }, [isArticleOpen, activeId, isPlannerOpen, isAddOpen, isMediaPageOpen]);
 
   useEffect(() => {
     const language = (i18n.resolvedLanguage || i18n.language || 'en').split('-')[0].toLowerCase();
@@ -12608,6 +12695,8 @@ function App() {
 
     if (isSupportPageOpen) {
       updateSEO(null, { isSupportPage: true });
+    } else if (isMediaPageOpen) {
+      updateSEO(null, { isMediaPage: true });
     } else if (isPrivacyOpen) {
       updateSEO(null, { isLegalPage: true, legalView });
     } else if (isAddOpen) {
@@ -12671,6 +12760,7 @@ function App() {
     activeVideos,
     isBucketListOpen,
     isSupportPageOpen,
+    isMediaPageOpen,
   ]);
 
   // =======================================================================
@@ -12891,6 +12981,18 @@ function App() {
     }
   }, [isSupportPageOpen]);
 
+  useEffect(() => {
+    if (!isMediaPageOpen) {
+      hasLoggedMediaPageOpen.current = false;
+      return;
+    }
+
+    if (!hasLoggedMediaPageOpen.current) {
+      void logVisit('/media');
+      hasLoggedMediaPageOpen.current = true;
+    }
+  }, [isMediaPageOpen]);
+
 
   useEffect(() => {
     const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
@@ -12964,7 +13066,15 @@ function App() {
         }}
       />
 
-      {isSupportPageOpen ? (
+      {isMediaPageOpen ? (
+        <MediaPartnershipsPage
+          places={places}
+          isLoading={!hasLoadedPlaces}
+          getGalleryUrl={(place) => `/gallery/${getMediaSEOPlaceSlug(place)}`}
+          getCoverImageUrl={(place) => `${getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0)}?render=image&wm=5`}
+          onBack={handleCloseMediaPage}
+        />
+      ) : isSupportPageOpen ? (
         <SupportMyExplorationsPage onBack={handleCloseSupportPage} />
       ) : isVideoDetailRoute ? (
         activeVideo && isVideoDetailOpen ? (
@@ -13757,6 +13867,16 @@ function App() {
                       className="text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
                     >
                       Suggest a Spot
+                    </a>
+                    <a
+                      href="/media"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        handleOpenMediaPage();
+                      }}
+                      className="text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
+                    >
+                      Media &amp; Photography
                     </a>
                   </div>
                   <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">

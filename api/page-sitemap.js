@@ -36,6 +36,7 @@ export default async function handler(req, res) {
     "/",
     "/videos",
     "/bucketlist",
+    "/media",
     "/support-my-explorations",
     "/about",
     "/privacy",
