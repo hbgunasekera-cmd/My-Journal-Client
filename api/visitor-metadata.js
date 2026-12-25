@@ -196,31 +196,38 @@ export default async function handler(req, res) {
 
   try {
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const ip_address = getClientIp(req);
-    const headerGeo = getHeaderGeo(req);
-    const lookedUpGeo = isPublicIp(ip_address)
-      ? await lookupGeo(ip_address)
-      : { country: UNKNOWN, region: UNKNOWN, city: UNKNOWN };
-    // GeoIP providers return display names; prefer those over edge headers
-    // that may contain URL-encoded city names or ISO subdivision codes.
-    const geo = mergeGeo(lookedUpGeo, headerGeo);
-    const user_agent = normalizeValue(
-      typeof body.user_agent === "string" && body.user_agent.trim()
-        ? body.user_agent
-        : getHeader(req, "user-agent"),
-    );
-
+    const metadata = await getVisitorMetadata(req, body.user_agent);
     return res.status(200).json({
       success: true,
-      ip_address,
-      country: geo.country,
-      region: geo.region,
-      city: geo.city,
-      user_agent,
-      metadata_source: headerGeo.source,
-      geo_lookup_used: isPublicIp(ip_address),
+      ...metadata,
     });
   } catch {
     return res.status(500).json({ success: false, error: "Visitor metadata lookup failed." });
   }
+}
+
+export async function getVisitorMetadata(req, userAgentOverride = "") {
+  const ip_address = getClientIp(req);
+  const headerGeo = getHeaderGeo(req);
+  const lookedUpGeo = isPublicIp(ip_address)
+    ? await lookupGeo(ip_address)
+    : { country: UNKNOWN, region: UNKNOWN, city: UNKNOWN };
+  // GeoIP providers return display names; prefer those over edge headers
+  // that may contain URL-encoded city names or ISO subdivision codes.
+  const geo = mergeGeo(lookedUpGeo, headerGeo);
+  const user_agent = normalizeValue(
+    typeof userAgentOverride === "string" && userAgentOverride.trim()
+      ? userAgentOverride
+      : getHeader(req, "user-agent"),
+  );
+
+  return {
+    ip_address,
+    country: geo.country,
+    region: geo.region,
+    city: geo.city,
+    user_agent,
+    metadata_source: headerGeo.source,
+    geo_lookup_used: isPublicIp(ip_address),
+  };
 }

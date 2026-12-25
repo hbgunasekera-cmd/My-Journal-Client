@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
 import { getPlaceCoverPhoto, getPlaceGalleryPhotos, getGalleryPhotoSource } from "../src/utils/galleryMedia.js";
+import { getVisitorMetadata } from "./visitor-metadata.js";
 
 const PUBLISHED_STATUSES = ["done", "Done", "completed", "Completed", "visited", "Visited"];
 // Migrated originals in Supabase Storage can be much larger than the Google
@@ -104,6 +105,66 @@ function isImageRequest(req) {
   if (destination) return destination === "image";
   const accept = String(req.headers?.accept || "").trim().toLowerCase();
   return accept.startsWith("image/");
+}
+
+function isDirectPhotoDocumentRequest(req) {
+  const destination = String(req.headers?.["sec-fetch-dest"] || "").trim().toLowerCase();
+  if (destination) return destination === "document";
+
+  const mode = String(req.headers?.["sec-fetch-mode"] || "").trim().toLowerCase();
+  if (mode) return mode === "navigate";
+
+  const accept = String(req.headers?.accept || "").trim().toLowerCase();
+  return accept.includes("text/html") || accept.includes("application/xhtml+xml");
+}
+
+function getPhotoVisitPath(slug, photoNumber) {
+  const locationName = cleanSlug(slug)
+    .replace(/-/g, " ")
+    .trim();
+  return `gallery/${locationName}/photo ${String(photoNumber).padStart(2, "0")}`;
+}
+
+function getRawQueryValue(req, key) {
+  const value = req.query?.[key];
+  return String(Array.isArray(value) ? value[0] : value || "").trim();
+}
+
+async function logDirectPhotoVisit(req, slug, photoNumber) {
+  const userAgent = String(req.headers?.["user-agent"] || "");
+  if (/(?:bot|crawler|spider|slurp|preview|fetcher|webindexer|google[- ]?safety|facebookexternalhit|facebot|twitterbot|linkedinbot|pinterest|whatsapp|telegram|discord|slack|instagram|tiktok)/i.test(userAgent)) {
+    return;
+  }
+  if (
+    getRenderMode(req) !== "image" ||
+    !isDirectPhotoDocumentRequest(req) ||
+    getRequestQueryValue(req, "mode") === "owner"
+  ) {
+    return;
+  }
+
+  try {
+    const metadata = await getVisitorMetadata(req, userAgent);
+    const { supabaseUrl, supabaseKey } = getSupabaseServerConfig();
+    if (!supabaseUrl || !supabaseKey) throw new Error("Visit logging is not configured.");
+
+    const supabase = createClient(supabaseUrl, supabaseKey);
+    const { error } = await supabase.from("page_visits").insert([{
+      page_path: getPhotoVisitPath(slug, photoNumber),
+      user_agent: metadata.user_agent,
+      country: metadata.country,
+      region: metadata.region,
+      city: metadata.city,
+      ip_address: metadata.ip_address,
+      referrer: String(req.headers?.referer || "").trim() || null,
+      utm_source: getRawQueryValue(req, "utm_source").toLowerCase() || null,
+      is_webdriver: /(?:headlesschrome|phantomjs|selenium|webdriver)/i.test(userAgent),
+    }]);
+    if (error) throw error;
+  } catch (error) {
+    // Analytics failures must not make the requested image unavailable.
+    console.error("Gallery photo visit logging failed:", error);
+  }
 }
 
 function galleryPageUrl(slug, photoNumber) {
@@ -230,6 +291,10 @@ export default async function handler(req, res) {
   const { slug, photoNumber } = getPhotoRequest(req);
   if (!slug || !Number.isInteger(photoNumber) || photoNumber < 0 || photoNumber > 1000) {
     return res.status(404).end("Photo not found.");
+  }
+
+  if (photoNumber > 0) {
+    await logDirectPhotoVisit(req, slug, photoNumber);
   }
 
   if (!isImageRequest(req)) {
