@@ -34,7 +34,6 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
     galleryScope: "selected",
     publicationUrl: "",
     intendedUse: "",
-    delivery: "selected-files",
     message: "",
   });
 
@@ -63,6 +62,10 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
 
   const submitRequest = (event) => {
     event.preventDefault();
+    const publicationWebsite = request.publicationUrl.trim();
+    const publicationUrl = /^https?:\/\//i.test(publicationWebsite)
+      ? publicationWebsite
+      : `https://${publicationWebsite.replace(/^\/+/, "")}`;
     const body = [
       "MEDIA & PHOTOGRAPHY REQUEST",
       "",
@@ -72,9 +75,8 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
       ...(request.galleryScope === "all"
         ? ["Published gallery directory:", "https://www.myjournalview.com/media#destination-galleries"]
         : ["Destination gallery URLs:", request.galleryUrls.trim() || "None provided."]),
-      `Publication website: ${request.publicationUrl}`,
+      `Publication website: ${publicationUrl}`,
       `Intended use: ${request.intendedUse}`,
-      `Requested option: ${request.delivery === "gallery-link" ? "Link to the public gallery" : "Selected image files after approval"}`,
       "",
       "Additional details:",
       request.message || "None provided.",
@@ -82,7 +84,8 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
       "I understand that sending this request does not grant permission to publish photographs.",
     ].join("\n");
     const subject = encodeURIComponent("My Journal photography partnership request");
-    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(body)}`;
+    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(body)}`;
+    window.open(mailtoUrl, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -224,14 +227,8 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
               </label>
               {request.galleryScope === "all" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">This requests review of every published gallery currently listed in the directory. You do not need to paste individual links.</p>}
               {request.galleryScope === "selected" && <label className="text-xs font-bold text-slate-700 sm:col-span-2">Destination gallery URL(s) *<textarea name="galleryUrls" value={request.galleryUrls} onChange={updateRequest} required rows={3} placeholder="Paste one gallery URL per line: https://www.myjournalview.com/gallery/..." className={`${fieldClassName} resize-y`} /></label>}
-              <label className="text-xs font-bold text-slate-700">Where will it be published? *<input type="url" name="publicationUrl" value={request.publicationUrl} onChange={updateRequest} required placeholder="https://example.com/page" className={fieldClassName} /></label>
+              <label className="text-xs font-bold text-slate-700">Where will it be published? *<input type="text" inputMode="url" autoCapitalize="none" name="publicationUrl" value={request.publicationUrl} onChange={updateRequest} required placeholder="www.example.com/page" className={fieldClassName} /><span className="mt-1 block font-normal text-slate-500">Enter the website starting with www. No http:// or https:// needed.</span></label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Intended use *<input name="intendedUse" value={request.intendedUse} onChange={updateRequest} required maxLength={240} placeholder="For example, a hotel destination guide" className={fieldClassName} /></label>
-              <label className="text-xs font-bold text-slate-700 sm:col-span-2">What would you like to use?
-                <select name="delivery" value={request.delivery} onChange={updateRequest} className={fieldClassName}>
-                  <option value="selected-files">Selected image files after approval</option>
-                  <option value="gallery-link">Link to the public gallery only</option>
-                </select>
-              </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional message<textarea name="message" value={request.message} onChange={updateRequest} rows={4} maxLength={3000} className={`${fieldClassName} resize-y`} /></label>
             </div>
             <p className="mt-4 text-[11px] leading-5 text-slate-500">The request includes only the information you enter here. It is sent through your email application to {CONTACT_EMAIL}.</p>
