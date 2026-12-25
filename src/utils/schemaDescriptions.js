@@ -304,6 +304,6 @@ export function buildConciseImageSchemaDescription({
     placeName,
     locality,
     category,
-    fallback: caption || `${placeName} landscape photograph in ${locality || "Sri Lanka"}.`,
+    fallback: caption || `Photo from ${placeName} in ${locality || "Sri Lanka"}.`,
   });
 }

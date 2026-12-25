@@ -20,7 +20,16 @@ function generateSlug(value) {
 }
 
 function escapeXml(value) {
-  return String(value ?? "").replace(/[<>&'"]/g, (character) => {
+  const safeText = Array.from(String(value ?? ""))
+    .filter((character) => {
+      const codePoint = character.codePointAt(0);
+      return codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+        (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+        (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+        (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+    })
+    .join("");
+  return safeText.replace(/[<>&'"]/g, (character) => {
     switch (character) {
       case "<": return "&lt;";
       case ">": return "&gt;";
@@ -30,12 +39,6 @@ function escapeXml(value) {
       default: return character;
     }
   });
-}
-
-function formatDateOnly(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
 function getPhotoSource(photo) {
@@ -100,7 +103,7 @@ export default async function handler(req, res) {
       const from = page * PAGE_SIZE;
       const { data, error } = await supabase
         .from("travel_bucket_list")
-        .select("id, slug, place_name, created_at, album_photos, supabase_album_photos, supabase_album_sync_attempted_at")
+        .select("id, slug, place_name, album_photos, supabase_album_photos, supabase_album_sync_attempted_at")
         .in("status", completedStatuses)
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -120,17 +123,13 @@ export default async function handler(req, res) {
     const urls = places.flatMap((place) => {
       const slug = generateSlug(place.slug || place.place_name);
       if (!slug || slugCounts.get(slug) !== 1) return [];
-      const lastMod = formatDateOnly(place.created_at);
       const photos = getPlaceGalleryPhotos(place);
       const imageEntries = photos.flatMap((photo, index) => {
         if (!isSupportedImageSource(photo)) return [];
-        const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg?v=${getPhotoVersion(photo)}`;
-        const record = photo && typeof photo === "object" ? photo : {};
-        const title = record.title || record.alt || record.alt_text || `${place.place_name || "Sri Lanka destination"} photo ${index + 1}`;
-        const caption = record.caption || record.description || "";
-        return [`<image:image><image:loc>${escapeXml(imagePath)}</image:loc><image:title>${escapeXml(title)}</image:title>${caption ? `<image:caption>${escapeXml(caption)}</image:caption>` : ""}</image:image>`];
+        const imagePath = `${baseUrl}/gallery/${slug}/photo-${String(index + 1).padStart(2, "0")}.jpg?v=${getPhotoVersion(photo)}&render=image&wm=5`;
+        return [`<image:image><image:loc>${escapeXml(imagePath)}</image:loc></image:image>`];
       }).join("");
-      return [`<url><loc>${escapeXml(`${baseUrl}/gallery/${slug}`)}</loc>${lastMod ? `<lastmod>${lastMod}</lastmod>` : ""}${imageEntries}</url>`];
+      return [`<url><loc>${escapeXml(`${baseUrl}/gallery/${slug}`)}</loc>${imageEntries}</url>`];
     });
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>

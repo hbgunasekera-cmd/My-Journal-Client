@@ -9,7 +9,7 @@ import {
   buildLocationPageTitle,
   getLocationHeroImageSource,
 } from "../src/utils/locationSeo.js";
-import { getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
+import { getGalleryPhotoSource, getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 import {
   findRelatedTouristAttraction,
   normalizeVideoDurationValue,
@@ -17,6 +17,7 @@ import {
 } from "../src/utils/videoStructuredData.js";
 const DEFAULT_SITE_URL = "https://www.myjournalview.com";
 const CRAWLER_USER_AGENT = /bot|crawler|spider|bing|msnbot|twitterbot|facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|meta-webindexer|whatsapp|telegram|pinterest|linkedin|slack|discord|instagram|tiktok|xbot|yandex|baidu|duckduck|applebot|google-inspectiontool|googleother|gptbot|chatgpt-user|perplexity|claudebot|claude-user|microsoftpreview|cohere|bytespider|mediapartners-google/i;
+const PUBLISHED_STATUS_FILTER = "in.(done,Done,completed,Completed,visited,Visited)";
 
 function generateSlug(value) {
   if (!value) return "";
@@ -257,14 +258,6 @@ function socialImageUrl(value, fallback) {
   }
 }
 
-function firstSocialImage(values, fallback) {
-  for (const value of values) {
-    const imageUrl = socialImageUrl(value, "");
-    if (imageUrl) return imageUrl;
-  }
-  return fallback;
-}
-
 function isGalleryProxySource(value) {
   const source = extractImageUrl(value);
   try {
@@ -388,7 +381,7 @@ async function fetchHubVideos(supabaseUrl, supabaseKey, params) {
 async function fetchPublishedAttractions(supabaseUrl, supabaseKey) {
   const params = new URLSearchParams({
     select: "slug,place_name,locality",
-    status: "in.(done,Completed,Visited)",
+    status: PUBLISHED_STATUS_FILTER,
     limit: "2000",
   });
 
@@ -486,7 +479,6 @@ export default async function handler(req, res) {
   const videoGallery = routeType === "video-gallery";
   const videoRoute = routeType === "videos" || routeType === "video";
   const placeRoute = routeType === "place" || routeType === "gallery";
-  const galleryRoute = routeType === "gallery";
 
   if ((!videoGallery && !rawSlug) || (!videoGallery && !videoRoute && !placeRoute)) {
     return res.status(404).end("Not Found");
@@ -708,7 +700,7 @@ export default async function handler(req, res) {
     } else {
       const params = new URLSearchParams({
         select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos,supabase_album_sync_attempted_at",
-        status: "in.(done,Completed,Visited)",
+        status: PUBLISHED_STATUS_FILTER,
         slug: `ilike.${cleanSlug}`,
         limit: "2",
       });
@@ -719,7 +711,7 @@ export default async function handler(req, res) {
         const decodedName = decodedSlug.replace(/-/g, " ").replace(/[\\%_]/g, "\\$&");
         const fallbackParams = new URLSearchParams({
           select: "place_name,slug,category,locality,cover_photo_url,ai_article,album_photos,supabase_album_photos,supabase_album_sync_attempted_at",
-          status: "in.(done,Completed,Visited)",
+          status: PUBLISHED_STATUS_FILTER,
           place_name: `ilike.${decodedName}`,
           limit: "2",
         });
@@ -749,9 +741,8 @@ export default async function handler(req, res) {
         description = buildLocationMetaDescription(place, { isGallery: gallery });
         articleContentHtml = renderArticleContent(article);
         imageUrl = buildLocationSocialImageUrl(baseUrl, place, placeName);
-        galleryImages = gallery && isCrawler
-          ? []
-          : getPlaceGalleryPhotos(place).slice(0, 50)
+        galleryImages = gallery
+          ? getPlaceGalleryPhotos(place).slice(0, 50)
             .map((photo, index) => {
               const photoRecord = photo && typeof photo === "object" ? photo : {};
               // Validate the stored source without publishing it. Structured
@@ -760,16 +751,25 @@ export default async function handler(req, res) {
               if (!socialImageUrl(photo, "")) return null;
               const photoSlug = generateSlug(place.slug || placeName);
               if (!photoSlug) return null;
-              const url = `${baseUrl}/gallery/${encodeURIComponent(photoSlug)}/photo-${String(index + 1).padStart(2, "0")}.jpg?render=image`;
+              const source = getGalleryPhotoSource(photo);
+              const version = createHash("sha256").update(source).digest("hex").slice(0, 16);
+              const photoUrl = new URL(
+                `/gallery/${encodeURIComponent(photoSlug)}/photo-${String(index + 1).padStart(2, "0")}.jpg`,
+                baseUrl,
+              );
+              photoUrl.searchParams.set("v", version);
+              photoUrl.searchParams.set("render", "image");
+              photoUrl.searchParams.set("wm", "5");
               const alt = cleanText(
-                photoRecord.alt || photoRecord.alt_text || photoRecord.title || `${placeName} landscape photo ${index + 1}`,
+                photoRecord.alt || photoRecord.alt_text || photoRecord.title || `${placeName} gallery photo ${index + 1}`,
               );
               const caption = cleanText(
                 photoRecord.caption || photoRecord.description || photoRecord.title || "",
               );
-              return { url, alt, caption };
+              return { url: photoUrl.href, alt, caption };
             })
-            .filter(Boolean);
+            .filter(Boolean)
+          : [];
         pageSchema = buildPlaceSchema(placeName, title, schemaDescription, imageUrl, canonicalUrl, gallery, galleryImages);
       }
     }
@@ -849,11 +849,7 @@ export default async function handler(req, res) {
     html = html.replace(/<\/head>/i, `${metadata}${schemaTag}\n</head>`);
 
     let mediaContent = "";
-    if (galleryRoute && isCrawler) {
-      // Social preview crawlers still receive og:image above, while the
-      // crawlable page body contains no downloadable gallery image URLs.
-      mediaContent = "";
-    } else if (videoId) {
+    if (videoId) {
       mediaContent = `<iframe src="https://www.youtube-nocookie.com/embed/${escapeHtml(videoId)}" title="${safeTitle}" style="display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:16px" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
     } else {
       const heroAlt = galleryImages.find((photo) => photo.url === imageUrl)?.alt || title;

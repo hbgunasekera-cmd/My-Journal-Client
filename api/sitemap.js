@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerConfig } from "../server/supabase-config.js";
 
-const PUBLISHED_STATUSES = ["done", "Completed", "Visited"];
+const PUBLISHED_STATUSES = ["done", "Done", "completed", "Completed", "visited", "Visited"];
 
 function escapeXml(value) {
   const safeText = Array.from(String(value ?? ""))
@@ -39,12 +39,6 @@ function generateSlug(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-function formatDateOnly(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
-}
-
 async function sendArticleSitemap(res, baseUrl) {
   const { supabaseUrl, supabaseKey } = getSupabaseServerConfig();
   if (!supabaseUrl || !supabaseKey) {
@@ -62,7 +56,7 @@ async function sendArticleSitemap(res, baseUrl) {
       const from = page * pageSize;
       const { data, error } = await supabase
         .from("travel_bucket_list")
-        .select("slug, place_name, created_at")
+        .select("slug, place_name")
         .in("status", PUBLISHED_STATUSES)
         .order("id", { ascending: true })
         .range(from, from + pageSize - 1);
@@ -84,10 +78,7 @@ async function sendArticleSitemap(res, baseUrl) {
       const slug = generateSlug(place.slug || place.place_name);
       if (!slug || slugCounts.get(slug) !== 1) continue;
 
-      const lastMod = formatDateOnly(place.created_at);
-      xml += `\n  <url><loc>${escapeXml(`${baseUrl}/place/${slug}`)}</loc>`;
-      if (lastMod) xml += `<lastmod>${lastMod}</lastmod>`;
-      xml += `<changefreq>monthly</changefreq><priority>0.9</priority></url>`;
+      xml += `\n  <url><loc>${escapeXml(`${baseUrl}/place/${slug}`)}</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>`;
     }
     xml += "\n</urlset>";
 

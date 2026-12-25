@@ -1,6 +1,21 @@
 {
   "redirects": [
     {
+      "source": "/video-gallery",
+      "destination": "https://www.myjournalview.com/videos",
+      "statusCode": 301
+    },
+    {
+      "source": "/add",
+      "destination": "https://www.myjournalview.com/suggest-spot",
+      "statusCode": 301
+    },
+    {
+      "source": "/plan",
+      "destination": "https://www.myjournalview.com/route-planner",
+      "statusCode": 301
+    },
+    {
       "source": "/:path*",
       "has": [
         {
@@ -13,6 +28,24 @@
     }
   ],
   "headers": [
+    {
+      "source": "/suggest-spot",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/route-planner",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [

@@ -160,7 +160,9 @@ function getGalleryPhotoRenderUrl(imageUrl, renderMode) {
       return imageUrl;
     }
 
-    parsedUrl.searchParams.set("render", renderMode);
+    // `image` forces the proxy to return the watermarked JPEG even when a
+    // crawler requests it without an image-specific Accept header.
+    parsedUrl.searchParams.set("render", renderMode === "display" ? "image" : renderMode);
     // Bump the image URL when the watermark renderer changes so browsers and
     // the CDN do not keep showing an older cached watermark.
     parsedUrl.searchParams.set("wm", "5");
@@ -1342,8 +1344,8 @@ export const buildAutomaticImageSEO = (
 
   const title = seoCleanText(
     suppliedTitle ||
-    `${placeName} ${category} landscape photo ${imageNumber}`,
-    `${placeName} landscape photo ${imageNumber}`
+    `${placeName} ${category} photo ${imageNumber}`,
+    `${placeName} photo ${imageNumber}`
   );
 
   // ---------------------------------------------------------------------
@@ -1353,7 +1355,7 @@ export const buildAutomaticImageSEO = (
   const alt = seoCleanText(
     suppliedAlt ||
     `${placeName}, ${category}, ${locality || "Sri Lanka"
-    }, Sri Lanka - landscape photo ${imageNumber}`,
+    }, Sri Lanka - gallery photo ${imageNumber}`,
     `${placeName}, Sri Lanka - photo ${imageNumber}`
   );
 
@@ -1363,8 +1365,8 @@ export const buildAutomaticImageSEO = (
 
   const caption = seoCleanText(
     suppliedCaption ||
-    `${placeName} in ${locality || "Sri Lanka"
-    }, Sri Lanka. Field photograph ${imageNumber} documenting the surrounding ${category.toLowerCase()} landscape.`,
+    `Gallery photo ${imageNumber} from ${placeName} in ${locality || "Sri Lanka"
+    }, Sri Lanka.`,
     `${placeName} field photograph ${imageNumber}`
   );
 
@@ -3175,6 +3177,8 @@ export const updateSEO = (
     ogTitle = "Suggest a Spot on My Journal";
     description = "Suggest a place for the My Journal travel map and backcountry guide.";
     rawCanonicalUrl = `${BASE_URL}/suggest-spot`;
+    // This is an interactive submission form, not a search landing page.
+    isNoIndex = true;
   }
 
   else if (isPlanner) {
@@ -3182,6 +3186,8 @@ export const updateSEO = (
     ogTitle = "Plan Your Sri Lanka Journey";
     description = "Plan a Sri Lanka journey with mapped destinations, route information, and travel details from My Journal.";
     rawCanonicalUrl = `${BASE_URL}/route-planner`;
+    // Route planning is a utility interface rather than destination content.
+    isNoIndex = true;
   }
 
   else if (isBucketList) {
@@ -3369,10 +3375,10 @@ export const updateSEO = (
         )
         : `Explore mapped ${cleanCategory.toLowerCase()} destinations in Sri Lanka with field notes, coordinates, and photo guides.`;
 
-    rawCanonicalUrl =
-      `${BASE_URL}/?category=${encodeURIComponent(
-        cleanCategory.toLowerCase()
-      )}`;
+    // Category filters are views of the homepage listing, not separate
+    // canonical landing pages. This matches Google's alternate-canonical
+    // classification and keeps these query URLs out of the page sitemap.
+    rawCanonicalUrl = `${BASE_URL}/`;
   }
 
   // ---------------------------------------------------------------------
@@ -5948,7 +5954,7 @@ export const PhotoGallery = React.memo(
                     : ""
                   } in ${locationObj?.locality ||
                   "Sri Lanka"
-                  } - landscape photograph ${index + 1
+                  } - gallery photo ${index + 1
                   }`;
 
 
@@ -6225,7 +6231,7 @@ export const PhotoGallery = React.memo(
                       className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl animate-in fade-in zoom-in-95 duration-500"
                       alt={
                         activeImageSEO?.alt ||
-                        `${placeName || "Sri Lanka"} featured landscape photograph ${activeIndex + 1
+                        `${placeName || "Sri Lanka"} gallery photo ${activeIndex + 1
                         }`
                       }
                       loading="eager"
@@ -13388,7 +13394,7 @@ function App() {
                             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                             loading={isPriority ? "eager" : "lazy"}
                             fetchPriority={isPriority ? "high" : "auto"}
-                            alt={`${place.place_name} - Technical ${place.category} index record located in ${place.locality || "the backcountry wilderness"}, Sri Lanka.`}
+                            alt={`${place.place_name}${place.category ? `, ${place.category}` : ""}${place.locality ? ` in ${place.locality}` : ""}, Sri Lanka`}
                           />
                         )}
 

@@ -35,25 +35,15 @@ export default async function handler(req, res) {
   const staticPaths = [
     "/",
     "/videos",
-    "/route-planner",
     "/bucketlist",
-    "/suggest-spot",
     "/support-my-explorations",
     "/about",
     "/privacy",
     "/terms",
   ];
-  const destinationCategories = [
-    "Waterfall", "Mountain", "Trail", "Viewpoint", "Beach", "Park",
-    "Plateaus", "Reserved Forest", "Monastery", "Archaeology", "Reservoir",
-    "Pool", "Stream", "Location",
-  ];
-  const urls = [
-    ...staticPaths.map((path) => `${baseUrl}${path}`),
-    ...destinationCategories.map((category) =>
-      `${baseUrl}/?category=${encodeURIComponent(category.toLowerCase())}`
-    ),
-  ];
+  // Search/filter states and interactive tools are not standalone search
+  // landing pages. Keep the sitemap to canonical public content pages.
+  const urls = staticPaths.map((path) => `${baseUrl}${path}`);
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
