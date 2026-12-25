@@ -71,6 +71,22 @@
   "rewrites": [
     {
       "source": "/gallery/:slug/:filename",
+      "has": [
+        {
+          "type": "query",
+          "key": "utm_source",
+          "value": "media-partnership"
+        },
+        {
+          "type": "query",
+          "key": "utm_medium",
+          "value": "partner-referral"
+        }
+      ],
+      "destination": "/api/gallery-photo?slug=:slug&filename=:filename&render=image&wm=5&utm_source=media-partnership&utm_medium=partner-referral"
+    },
+    {
+      "source": "/gallery/:slug/:filename",
       "destination": "/api/gallery-photo?slug=:slug&filename=:filename"
     },
     {

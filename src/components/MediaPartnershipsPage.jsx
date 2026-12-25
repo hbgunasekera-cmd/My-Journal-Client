@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Camera,
   CheckCircle2,
+  ClipboardCopy,
   ExternalLink,
   Image as ImageIcon,
   Mail,
@@ -27,6 +28,7 @@ function isPublished(place) {
 
 export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, onBack }) {
   const [search, setSearch] = useState("");
+  const [copiedPartnerGallery, setCopiedPartnerGallery] = useState(null);
   const [request, setRequest] = useState({
     organisation: "",
     email: "",
@@ -58,6 +60,36 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
   const updateRequest = (event) => {
     const { name, value } = event.target;
     setRequest((current) => ({ ...current, [name]: value }));
+  };
+
+  const copyPartnerGalleryUrl = async (place) => {
+    const partnerUrl = new URL(place.galleryUrl, "https://www.myjournalview.com");
+    partnerUrl.searchParams.set("utm_source", "media-partnership");
+    partnerUrl.searchParams.set("utm_medium", "partner-referral");
+
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(partnerUrl.href);
+      copied = true;
+    } catch {
+      const textArea = document.createElement("textarea");
+      textArea.value = partnerUrl.href;
+      textArea.setAttribute("readonly", "");
+      textArea.style.position = "fixed";
+      textArea.style.left = "-9999px";
+      document.body.appendChild(textArea);
+      textArea.select();
+      copied = document.execCommand("copy");
+      document.body.removeChild(textArea);
+    }
+
+    if (copied) {
+      const galleryKey = place.id || place.galleryUrl;
+      setCopiedPartnerGallery(galleryKey);
+      window.setTimeout(() => {
+        setCopiedPartnerGallery((current) => current === galleryKey ? null : current);
+      }, 2200);
+    }
   };
 
   const submitRequest = (event) => {
@@ -125,7 +157,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Browse the journal</p>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Destination galleries</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Explore public gallery previews, then include the destination gallery link in a usage request. Every preview uses the existing My Journal watermarked image route.</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Explore public gallery previews, then copy a partner-tagged gallery link for an approved use request. My Journal’s regular social share links continue to open the destination gallery; site-served individual photos carry the My Journal watermark.</p>
           </div>
           <label className="relative block w-full sm:max-w-xs">
             <span className="sr-only">Search destination galleries</span>
@@ -157,6 +189,10 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
                     {place.locality && <span>{place.locality}</span>}
                   </p>
                   <a href={place.galleryUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex w-fit items-center gap-1.5 text-xs font-extrabold text-emerald-800 hover:text-emerald-950">Open gallery <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+                  <button type="button" onClick={() => void copyPartnerGalleryUrl(place)} className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" aria-label={`Copy partner-tagged gallery URL for ${place.place_name}`}>
+                    <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                    {copiedPartnerGallery === (place.id || place.galleryUrl) ? "Partner URL copied" : "Copy Gallery URL"}
+                  </button>
                 </div>
                 <span className="self-center rounded-full bg-emerald-50 p-2 text-emerald-800" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
               </article>

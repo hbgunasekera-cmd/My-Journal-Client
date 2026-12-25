@@ -110,6 +110,41 @@ function galleryPageUrl(slug, photoNumber) {
   return `/gallery/${encodeURIComponent(slug)}?photo=${Math.max(1, photoNumber)}`;
 }
 
+function getRequestQueryValue(req, key) {
+  const value = req.query?.[key];
+  return String(Array.isArray(value) ? value[0] : value || "").trim().toLowerCase();
+}
+
+function hasPartnerGalleryTag(req) {
+  return getRequestQueryValue(req, "utm_source") === "media-partnership"
+    && getRequestQueryValue(req, "utm_medium") === "partner-referral";
+}
+
+function isTrustedImageCrawler(req) {
+  const userAgent = String(req.headers?.["user-agent"] || "");
+  return /googlebot(?:-image)?|google-inspectiontool|googleother|bingbot|msnbot|duckduckbot|applebot|yandexbot|baiduspider/i.test(userAgent);
+}
+
+function isExternalImageRequest(req) {
+  const fetchSite = String(req.headers?.["sec-fetch-site"] || "").trim().toLowerCase();
+  if (fetchSite === "cross-site") return true;
+  if (fetchSite === "same-origin" || fetchSite === "same-site" || fetchSite === "none") return false;
+
+  const source = String(req.headers?.referer || req.headers?.origin || "").trim();
+  if (source) {
+    try {
+      return !/(^|\.)myjournalview\.com$/i.test(new URL(source).hostname);
+    } catch {
+      return true;
+    }
+  }
+
+  // Treat requests without same-origin evidence as external. This also
+  // covers bare HTTP clients that omit Fetch Metadata, Referer, and Accept;
+  // they must present the partner markers to retrieve an individual image.
+  return true;
+}
+
 async function addWatermark(imageBytes) {
   const { data: resizedImage, info } = await sharp(imageBytes, {
     failOn: "none",
@@ -185,7 +220,7 @@ async function readImageBytes(response) {
 export default async function handler(req, res) {
   const method = String(req.method || "GET").toUpperCase();
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Vary", "Accept, Sec-Fetch-Dest");
+  res.setHeader("Vary", "Accept, Sec-Fetch-Dest, Sec-Fetch-Site, Referer, User-Agent");
 
   if (method !== "GET" && method !== "HEAD") {
     res.setHeader("Allow", "GET, HEAD");
@@ -200,6 +235,21 @@ export default async function handler(req, res) {
   if (!isImageRequest(req)) {
     res.setHeader("Location", galleryPageUrl(slug, photoNumber));
     res.setHeader("Cache-Control", "no-store");
+    return res.status(302).end();
+  }
+
+  // The main gallery can load its own photographs and search crawlers can
+  // fetch image-sitemap entries. Other sites may embed an individual photo
+  // only with the partner referral markers copied from the Media page. Keep
+  // the gallery cover available for normal social-card previews.
+  if (
+    photoNumber > 0
+    && isExternalImageRequest(req)
+    && !hasPartnerGalleryTag(req)
+    && !isTrustedImageCrawler(req)
+  ) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Location", galleryPageUrl(slug, photoNumber));
     return res.status(302).end();
   }
 
@@ -268,7 +318,12 @@ export default async function handler(req, res) {
         ? `attachment; filename="${attachmentName}"`
         : `inline; filename="${attachmentName}"`
     );
-    res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400");
+    res.setHeader(
+      "Cache-Control",
+      photoNumber > 0 && !hasPartnerGalleryTag(req)
+        ? "private, no-store"
+        : "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+    );
     res.setHeader("X-Image-Watermarked", "true");
     return method === "HEAD" ? res.status(200).end() : res.status(200).send(imageBytes);
   } catch (error) {

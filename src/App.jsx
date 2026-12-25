@@ -57,6 +57,7 @@ import {
   BookOpen,
   Camera,
   CheckCircle2,
+  ClipboardCopy,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -5204,6 +5205,52 @@ export const PhotoGallery = React.memo(
     const galleryPath =
       `/gallery/${gallerySlug}`;
 
+    const isPartnerGallery = (() => {
+      if (typeof window === "undefined") return false;
+      const params = new URLSearchParams(window.location.search);
+      return params.get("utm_source") === "media-partnership"
+        && params.get("utm_medium") === "partner-referral";
+    })();
+
+    const copyPartnerPhotoUrl = useCallback(async (event) => {
+      event?.stopPropagation();
+      if (activeIndex === null) return;
+
+      const photoUrl = new URL(
+        getGalleryPhotoPath(gallerySlug, activeIndex + 1),
+        window.location.origin,
+      );
+      photoUrl.searchParams.set("render", "image");
+      photoUrl.searchParams.set("wm", "5");
+      photoUrl.searchParams.set("utm_source", "media-partnership");
+      photoUrl.searchParams.set("utm_medium", "partner-referral");
+
+      try {
+        await navigator.clipboard.writeText(photoUrl.href);
+        toast.success("Watermarked partner photo URL copied.");
+      } catch (error) {
+        try {
+          const textArea = document.createElement("textarea");
+          textArea.value = photoUrl.href;
+          textArea.setAttribute("readonly", "");
+          textArea.style.position = "fixed";
+          textArea.style.left = "-9999px";
+          document.body.appendChild(textArea);
+          textArea.select();
+          const copied = document.execCommand("copy");
+          document.body.removeChild(textArea);
+          if (!copied) throw new Error("Clipboard access was denied.");
+          toast.success("Watermarked partner photo URL copied.");
+        } catch (copyError) {
+          reportClientError(copyError, {
+            errorType: "user_action_error",
+            context: { operation: "copy_partner_watermarked_photo_url" },
+          });
+          toast.error("Could not copy the photo URL. Please try again.");
+        }
+      }
+    }, [activeIndex, gallerySlug]);
+
 
     // ==========================================================
     // CLOSE GALLERY
@@ -5422,6 +5469,19 @@ export const PhotoGallery = React.memo(
         galleryPath
       ) {
 
+        const currentQuery = new URLSearchParams(window.location.search);
+        const partnerQuery = new URLSearchParams();
+        const hasPartnerQuery =
+          currentQuery.get("utm_source") === "media-partnership" &&
+          currentQuery.get("utm_medium") === "partner-referral";
+        if (hasPartnerQuery) {
+          partnerQuery.set("utm_source", "media-partnership");
+          partnerQuery.set("utm_medium", "partner-referral");
+        }
+        const partnerTaggedGalleryPath = hasPartnerQuery
+          ? `${galleryPath}?${partnerQuery.toString()}`
+          : galleryPath;
+
         window.history.pushState(
           {
             ...(window.history.state || {}),
@@ -5440,7 +5500,7 @@ export const PhotoGallery = React.memo(
               window.location.pathname
           },
           "",
-          galleryPath
+          partnerTaggedGalleryPath
         );
 
       }
@@ -6103,6 +6163,18 @@ export const PhotoGallery = React.memo(
               ================================================== */}
 
               <div className="absolute top-6 right-6 flex gap-2 sm:gap-3 z-[12000]">
+
+                {isPartnerGallery && (
+                  <button
+                    type="button"
+                    className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-emerald-600 text-white transition hover:bg-emerald-500"
+                    onClick={copyPartnerPhotoUrl}
+                    aria-label="Copy watermarked photo URL for approved partner use"
+                    title="Copy watermarked partner photo URL"
+                  >
+                    <ClipboardCopy className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                )}
 
                 {/* SLIDESHOW */}
 
