@@ -10381,9 +10381,27 @@ function App() {
       if (error) throw error;
 
       let galleryManifestById = new Map();
-      if (!import.meta.env.DEV) {
+      const detailPathMatch = window.location.pathname.match(/^\/(?:place|gallery)\/([^/]+)/i);
+      let detailSlug = "";
+      if (detailPathMatch) {
         try {
-          const manifestResponse = await fetch("/api/gallery-manifest", {
+          detailSlug = decodeURIComponent(detailPathMatch[1]).toLowerCase();
+        } catch {
+          detailSlug = detailPathMatch[1].toLowerCase();
+        }
+      }
+      const detailPlace = detailSlug
+        ? data.find((place) => getMediaSEOPlaceSlug(place) === detailSlug)
+        : null;
+      const manifestRequestUrl = detailSlug
+        ? detailPlace
+          ? `/api/gallery-manifest?id=${encodeURIComponent(detailPlace.id)}`
+          : null
+        : "/api/gallery-manifest";
+
+      if (!import.meta.env.DEV && manifestRequestUrl) {
+        try {
+          const manifestResponse = await fetch(manifestRequestUrl, {
             headers: { Accept: "application/json" },
           });
           if (!manifestResponse.ok) {

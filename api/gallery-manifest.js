@@ -4,6 +4,7 @@ import { getSupabaseServerConfig } from "../server/supabase-config.js";
 import { getPlaceCoverPhoto, getPlaceGalleryPhotos } from "../src/utils/galleryMedia.js";
 
 const PAGE_SIZE = 1000;
+const PUBLISHED_STATUSES = ["done", "Done", "completed", "Completed", "visited", "Visited"];
 
 function generateSlug(value) {
   if (!value) return "";
@@ -59,17 +60,30 @@ export default async function handler(req, res) {
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
     const rows = [];
-    for (let page = 0; ; page += 1) {
-      const from = page * PAGE_SIZE;
+    const requestedId = Array.isArray(req.query?.id) ? req.query.id[0] : req.query?.id;
+    if (requestedId) {
       const { data, error } = await supabase
         .from("travel_bucket_list")
         .select("id,slug,place_name,cover_photo_url,album_photos,supabase_album_photos,supabase_album_sync_attempted_at")
-        .order("id", { ascending: true })
-        .range(from, from + PAGE_SIZE - 1);
+        .eq("id", requestedId)
+        .in("status", PUBLISHED_STATUSES)
+        .limit(1);
       if (error) throw error;
-      if (!data?.length) break;
-      rows.push(...data);
-      if (data.length < PAGE_SIZE) break;
+      rows.push(...(data || []));
+    } else {
+      for (let page = 0; ; page += 1) {
+        const from = page * PAGE_SIZE;
+        const { data, error } = await supabase
+          .from("travel_bucket_list")
+          .select("id,slug,place_name,cover_photo_url,album_photos,supabase_album_photos,supabase_album_sync_attempted_at")
+          .in("status", PUBLISHED_STATUSES)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) throw error;
+        if (!data?.length) break;
+        rows.push(...data);
+        if (data.length < PAGE_SIZE) break;
+      }
     }
 
     const slugCounts = new Map();
@@ -95,7 +109,7 @@ export default async function handler(req, res) {
     });
 
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=120");
+    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=1800");
     res.setHeader("X-Content-Type-Options", "nosniff");
     return res.status(200).json({ locations });
   } catch (error) {
