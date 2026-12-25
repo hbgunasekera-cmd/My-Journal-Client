@@ -120,6 +120,15 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
         additional_message: request.message.trim() || null,
       }]);
       if (error) throw error;
+      setRequest({
+        organisation: "",
+        email: "",
+        galleryScope: "selected",
+        publicationUrl: "",
+        intendedUse: "",
+        message: "",
+      });
+      setSelectedGalleryKeys([]);
       setRequestNotice("Your request has been submitted and is pending review. This does not grant permission to publish photographs.");
     } catch (error) {
       console.error("Media partnership request could not be recorded:", error);
