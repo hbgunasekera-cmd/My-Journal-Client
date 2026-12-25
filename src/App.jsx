@@ -4393,7 +4393,7 @@ export const logVisit = async (path = null) => {
     loggingPath = 'Terms & Conditions';
 
   } else if (lowerPath === '/media') {
-    loggingPath = 'Media & Photography Partnerships';
+    loggingPath = 'Media Partnership';
 
   } else if (
     lowerPath === '/bucket list' ||
