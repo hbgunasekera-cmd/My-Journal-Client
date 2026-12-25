@@ -6,14 +6,11 @@ import {
   CheckCircle2,
   ExternalLink,
   Image as ImageIcon,
-  Mail,
   MapPin,
   Plus,
   Rss,
   Search,
 } from "lucide-react";
-
-const CONTACT_EMAIL = "my.journal.view@gmail.com";
 
 const RESOURCE_LINKS = [
   { label: "Articles RSS feed", href: "https://www.myjournalview.com/api/feed", icon: Rss },
@@ -34,7 +31,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
   const [search, setSearch] = useState("");
   const [selectedGalleryKeys, setSelectedGalleryKeys] = useState([]);
   const [requestError, setRequestError] = useState("");
-  const [emailNotice, setEmailNotice] = useState("");
+  const [requestNotice, setRequestNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [request, setRequest] = useState({
     organisation: "",
@@ -70,13 +67,15 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
 
   const updateRequest = (event) => {
     const { name, value } = event.target;
+    setRequestError("");
+    setRequestNotice("");
     setRequest((current) => ({ ...current, [name]: value }));
   };
 
   const toggleGallerySelection = (place) => {
     const galleryKey = getGallerySelectionKey(place);
     setRequestError("");
-    setEmailNotice("");
+    setRequestNotice("");
     setSelectedGalleryKeys((current) => current.includes(galleryKey)
       ? current.filter((key) => key !== galleryKey)
       : [...current, galleryKey]);
@@ -94,64 +93,22 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
     if (isSubmitting) return;
     if (request.galleryScope === "selected" && selectedGalleries.length === 0) {
       setRequestError("Add at least one destination to your request.");
-      setEmailNotice("");
+      setRequestNotice("");
       return;
     }
     setRequestError("");
+    setRequestNotice("");
 
     const publicationWebsite = request.publicationUrl.trim();
     const publicationUrl = /^https?:\/\//i.test(publicationWebsite)
       ? publicationWebsite
       : `https://${publicationWebsite.replace(/^\/+/, "")}`;
     const isAllPublishedSelected = request.galleryScope === "all";
-    const locationsFileName = "my-journal-selected-locations.txt";
-    const body = [
-      "MEDIA & PHOTOGRAPHY REQUEST",
-      "",
-      `Organisation / website: ${request.organisation}`,
-      `Contact email: ${request.email}`,
-      isAllPublishedSelected
-        ? "Locations: All Published Locations Galleries"
-        : `Locations: Selected locations (see attached ${locationsFileName})`,
-      `Publication website: ${publicationUrl}`,
-      `Intended use: ${request.intendedUse}`,
-      "",
-      "Additional details:",
-      request.message || "None provided.",
-      "",
-      "I understand that sending this request does not grant permission to publish photographs.",
-    ].join("\n");
-
-    if (!isAllPublishedSelected) {
-      try {
-        const locationList = `${requestedLocationNames.join("\n")}\n`;
-        const listFile = new Blob([locationList], { type: "text/plain;charset=utf-8" });
-        const fileUrl = URL.createObjectURL(listFile);
-        const downloadLink = document.createElement("a");
-        downloadLink.href = fileUrl;
-        downloadLink.download = locationsFileName;
-        document.body.appendChild(downloadLink);
-        downloadLink.click();
-        downloadLink.remove();
-        window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
-        setEmailNotice(`Downloaded ${locationsFileName}. Attach it to the email draft before sending.`);
-      } catch {
-        setRequestError("Could not download the selected location list. Please try again.");
-        setEmailNotice("");
-        return;
-      }
-    } else {
-      setEmailNotice("");
-    }
-
-    const subject = encodeURIComponent("My Journal photography partnership request");
-    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(body)}`;
     setIsSubmitting(true);
 
-    let insertPromise;
     try {
       if (!supabaseClient) throw new Error("Database connection is unavailable.");
-      insertPromise = supabaseClient.from("media_partner_requests").insert([{
+      const { error } = await supabaseClient.from("media_partner_requests").insert([{
         organisation: request.organisation.trim(),
         contact_email: request.email.trim(),
         publication_url: publicationUrl,
@@ -162,25 +119,11 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
         intended_use: request.intendedUse.trim(),
         additional_message: request.message.trim() || null,
       }]);
-    } catch (error) {
-      insertPromise = Promise.resolve({ error });
-    }
-
-    // Open the mail composer during the original click gesture so browsers do
-    // not block it while the database request is in flight.
-    window.open(mailtoUrl, "_blank", "noopener,noreferrer");
-
-    try {
-      const { error } = await insertPromise;
       if (error) throw error;
-      const attachmentNotice = isAllPublishedSelected
-        ? ""
-        : `Downloaded ${locationsFileName}. Attach it to the email draft before sending. `;
-      setEmailNotice(`${attachmentNotice}Request recorded and awaiting review.`);
-      setRequestError("");
+      setRequestNotice("Your request has been submitted and is pending review. This does not grant permission to publish photographs.");
     } catch (error) {
       console.error("Media partnership request could not be recorded:", error);
-      setRequestError("The email draft opened, but we could not record this request. Please try again or contact My Journal directly.");
+      setRequestError("We could not save your request. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -223,7 +166,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Browse the journal</p>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Destination galleries</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Use Open Gallery to preview a destination, or select Add to include its name in your photography request. Gallery links are not included in the request email; any approved photo access is provided separately.</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Use Open Gallery to preview a destination, or select Add to include its name in your photography request. Any approved photo access is provided separately.</p>
           </div>
           <label className="relative block w-full sm:max-w-xs">
             <span className="sr-only">Search destination galleries</span>
@@ -307,9 +250,9 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Start a conversation</p>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Interested in featuring My Journal photography?</h2>
-            <p className="mt-4 text-sm leading-6 text-slate-600">Choose destinations with the Add buttons above, describe where and how you would like to use the photographs, then prepare an email request. The email lists location names only. We review each request and provide any approved photo access separately.</p>
+            <p className="mt-4 text-sm leading-6 text-slate-600">Choose destinations with the Add buttons above, describe where and how you would like to use the photographs, and submit your request. We review each request in the database and provide any approved photo access separately.</p>
             <ol className="mt-6 space-y-3 text-sm text-slate-700">
-              {["Browse the destination list and open galleries to preview them.", "Click Add beside each location you want included; its name appears in the Locations field.", "Enter your publication website and intended use, then prepare the email request.", "Wait for written approval. If approved, My Journal will provide the agreed photo access and credit instructions separately."].map((step, index) => (
+              {["Browse the destination list and open galleries to preview them.", "Click Add beside each location you want included; its name appears in the Locations field.", "Enter your publication website and intended use, then submit the request.", "Wait for written approval. If approved, My Journal will provide the agreed photo access and credit instructions separately."].map((step, index) => (
                 <li key={step} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-900">{index + 1}</span><span className="leading-6">{step}</span></li>
               ))}
             </ol>
@@ -321,7 +264,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
 
           <form onSubmit={submitRequest} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <h3 className="text-lg font-black text-slate-900">Photography usage request</h3>
-            <p className="mt-1 text-xs leading-5 text-slate-500">Submitting opens an email addressed to My Journal with the details below. No request is approved automatically.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Submitting records your request for review. Every request remains pending until it is approved.</p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <label className="text-xs font-bold text-slate-700">Organisation or website name *<input name="organisation" value={request.organisation} onChange={updateRequest} required maxLength={160} className={fieldClassName} /></label>
               <label className="text-xs font-bold text-slate-700">Contact email *<input type="email" name="email" value={request.email} onChange={updateRequest} required maxLength={254} className={fieldClassName} /></label>
@@ -333,16 +276,15 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Locations *<textarea readOnly value={requestedLocationNames.join("\n")} rows={Math.min(Math.max(requestedLocationNames.length || 2, 2), 8)} placeholder={request.galleryScope === "all" ? "All published locations will be included." : "Click Add beside each location you want to request."} className={`${fieldClassName} resize-y bg-slate-50`} /></label>
               {requestError && <p role="alert" className="-mt-2 text-xs font-semibold text-rose-700 sm:col-span-2">{requestError}</p>}
-              {request.galleryScope === "all" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">All {galleries.length} published location names will be included. No gallery URLs are added to the email.</p>}
-              {request.galleryScope === "selected" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">{selectedGalleries.length} location{selectedGalleries.length === 1 ? "" : "s"} selected. Only location names are included in the email.</p>}
+              {request.galleryScope === "all" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">All {galleries.length} published locations will be saved as “All Published Locations” for review.</p>}
+              {request.galleryScope === "selected" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">{selectedGalleries.length} location{selectedGalleries.length === 1 ? "" : "s"} selected. Their names will be saved with your request.</p>}
               <label className="text-xs font-bold text-slate-700">Where will it be published? *<input type="text" inputMode="url" autoCapitalize="none" name="publicationUrl" value={request.publicationUrl} onChange={updateRequest} required placeholder="www.example.com/page" className={fieldClassName} /><span className="mt-1 block font-normal text-slate-500">Enter the website starting with www. No http:// or https:// needed.</span></label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Intended use *<input name="intendedUse" value={request.intendedUse} onChange={updateRequest} required maxLength={240} placeholder="For example, a hotel destination guide" className={fieldClassName} /></label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional message<textarea name="message" value={request.message} onChange={updateRequest} rows={4} maxLength={3000} className={`${fieldClassName} resize-y`} /></label>
             </div>
-            <p className="mt-4 text-[11px] leading-5 text-slate-500">The email draft opens in your email application addressed to {CONTACT_EMAIL}. For selected locations, attach the downloaded text file before sending.</p>
-            {emailNotice && <p role="status" className="mt-2 text-xs font-semibold text-emerald-800">{emailNotice}</p>}
+            {requestNotice && <p role="status" className="mt-4 text-xs font-semibold text-emerald-800">{requestNotice}</p>}
             <button type="submit" disabled={isSubmitting} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200 disabled:cursor-wait disabled:opacity-70 sm:w-auto">
-              {isSubmitting ? "Recording request…" : "Prepare email request"} <Mail className="h-4 w-4" aria-hidden="true" />
+              {isSubmitting ? "Submitting request…" : "Submit request"}
             </button>
           </form>
         </div>
