@@ -156,7 +156,9 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
         contact_email: request.email.trim(),
         publication_url: publicationUrl,
         request_scope: request.galleryScope,
-        requested_locations: requestedLocationNames,
+        requested_locations: isAllPublishedSelected
+          ? ["All Published Locations"]
+          : requestedLocationNames,
         intended_use: request.intendedUse.trim(),
         additional_message: request.message.trim() || null,
       }]);
