@@ -4,11 +4,11 @@ import {
   ArrowUpRight,
   Camera,
   CheckCircle2,
-  ClipboardCopy,
   ExternalLink,
   Image as ImageIcon,
   Mail,
   MapPin,
+  Plus,
   Rss,
   Search,
 } from "lucide-react";
@@ -26,13 +26,17 @@ function isPublished(place) {
   return ["done", "completed", "visited"].includes(String(place?.status || "").trim().toLowerCase());
 }
 
+function getGallerySelectionKey(place) {
+  return String(place?.id || place?.slug || place?.place_name || "");
+}
+
 export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, onBack }) {
   const [search, setSearch] = useState("");
-  const [copiedPartnerGallery, setCopiedPartnerGallery] = useState(null);
+  const [selectedGalleryKeys, setSelectedGalleryKeys] = useState([]);
+  const [requestError, setRequestError] = useState("");
   const [request, setRequest] = useState({
     organisation: "",
     email: "",
-    galleryUrls: "",
     galleryScope: "selected",
     publicationUrl: "",
     intendedUse: "",
@@ -57,43 +61,39 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
       .some((value) => String(value || "").toLowerCase().includes(query)));
   }, [galleries, search]);
 
+  const selectedGalleries = useMemo(() => galleries.filter((place) =>
+    selectedGalleryKeys.includes(getGallerySelectionKey(place))), [galleries, selectedGalleryKeys]);
+  const requestedGalleries = request.galleryScope === "all" ? galleries : selectedGalleries;
+  const requestedLocationNames = requestedGalleries.map((place) => place.place_name).filter(Boolean);
+
   const updateRequest = (event) => {
     const { name, value } = event.target;
     setRequest((current) => ({ ...current, [name]: value }));
   };
 
-  const copyPartnerGalleryUrl = async (place) => {
-    const partnerUrl = new URL(place.galleryUrl, "https://www.myjournalview.com");
-    partnerUrl.searchParams.set("utm_source", "media-partnership");
-    partnerUrl.searchParams.set("utm_medium", "partner-referral");
+  const toggleGallerySelection = (place) => {
+    const galleryKey = getGallerySelectionKey(place);
+    setRequestError("");
+    setSelectedGalleryKeys((current) => current.includes(galleryKey)
+      ? current.filter((key) => key !== galleryKey)
+      : [...current, galleryKey]);
+  };
 
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(partnerUrl.href);
-      copied = true;
-    } catch {
-      const textArea = document.createElement("textarea");
-      textArea.value = partnerUrl.href;
-      textArea.setAttribute("readonly", "");
-      textArea.style.position = "fixed";
-      textArea.style.left = "-9999px";
-      document.body.appendChild(textArea);
-      textArea.select();
-      copied = document.execCommand("copy");
-      document.body.removeChild(textArea);
-    }
-
-    if (copied) {
-      const galleryKey = place.id || place.galleryUrl;
-      setCopiedPartnerGallery(galleryKey);
-      window.setTimeout(() => {
-        setCopiedPartnerGallery((current) => current === galleryKey ? null : current);
-      }, 2200);
-    }
+  const openGallery = (place) => {
+    const publicGalleryUrl = new URL(place.galleryUrl, window.location.origin);
+    publicGalleryUrl.search = "";
+    publicGalleryUrl.hash = "";
+    window.open(publicGalleryUrl.href, "_blank", "noopener,noreferrer");
   };
 
   const submitRequest = (event) => {
     event.preventDefault();
+    if (request.galleryScope === "selected" && selectedGalleries.length === 0) {
+      setRequestError("Add at least one destination to your request.");
+      return;
+    }
+    setRequestError("");
+
     const publicationWebsite = request.publicationUrl.trim();
     const publicationUrl = /^https?:\/\//i.test(publicationWebsite)
       ? publicationWebsite
@@ -103,10 +103,8 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
       "",
       `Organisation / website: ${request.organisation}`,
       `Contact email: ${request.email}`,
-      `Gallery selection: ${request.galleryScope === "all" ? `All published destination galleries (${galleries.length} currently listed)` : "Selected destination galleries"}`,
-      ...(request.galleryScope === "all"
-        ? ["Published gallery directory:", "https://www.myjournalview.com/media#destination-galleries"]
-        : ["Destination gallery URLs:", request.galleryUrls.trim() || "None provided."]),
+      `Locations (${request.galleryScope === "all" ? "all published" : "selected"}):`,
+      ...requestedLocationNames.map((name) => `- ${name}`),
       `Publication website: ${publicationUrl}`,
       `Intended use: ${request.intendedUse}`,
       "",
@@ -157,7 +155,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Browse the journal</p>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Destination galleries</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Explore public gallery previews, then copy a partner-tagged gallery link for an approved use request. My Journal’s regular social share links continue to open the destination gallery; site-served individual photos carry the My Journal watermark.</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Use Open Gallery to preview a destination, or select Add to include its name in your photography request. Gallery links are not included in the request email; any approved photo access is provided separately.</p>
           </div>
           <label className="relative block w-full sm:max-w-xs">
             <span className="sr-only">Search destination galleries</span>
@@ -172,27 +170,31 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
         {filteredGalleries.length ? (
           <div className="mt-4 max-h-[72vh] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white no-scrollbar">
             {filteredGalleries.map((place) => (
-              <article key={place.id || place.galleryUrl} className="group flex gap-3 border-b border-slate-100 p-3 last:border-b-0 sm:gap-4 sm:p-4">
-                <a href={place.galleryUrl} target="_blank" rel="noopener noreferrer" className="relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500 sm:h-28 sm:w-40" aria-label={`Open ${place.place_name} photo gallery in a new tab`}>
+              <article key={getGallerySelectionKey(place)} className="group flex gap-3 border-b border-slate-100 p-3 last:border-b-0 sm:gap-4 sm:p-4">
+                <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-28 sm:w-40">
                   {place.coverImageUrl ? (
                     <>
                       <img src={place.coverImageUrl} alt={`${place.place_name} destination`} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]" onError={(event) => { event.currentTarget.style.display = "none"; const placeholder = event.currentTarget.nextElementSibling; placeholder?.classList.remove("hidden"); placeholder?.classList.add("grid"); }} />
                       <span className="absolute inset-0 hidden place-items-center text-emerald-800/60"><ImageIcon className="h-6 w-6" aria-hidden="true" /></span>
                     </>
                   ) : <span className="absolute inset-0 grid place-items-center text-emerald-800/60"><ImageIcon className="h-6 w-6" aria-hidden="true" /></span>}
-                </a>
+                </div>
                 <div className="flex min-w-0 flex-1 flex-col justify-center">
-                  <h3 className="text-sm font-extrabold text-slate-900 sm:text-base"><a href={place.galleryUrl} target="_blank" rel="noopener noreferrer" className="rounded-sm hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">{place.place_name}</a></h3>
+                  <h3 className="text-sm font-extrabold text-slate-900 sm:text-base">{place.place_name}</h3>
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
                     {place.category && <span>{place.category}</span>}
                     {place.category && place.locality && <span aria-hidden="true">·</span>}
                     {place.locality && <span>{place.locality}</span>}
                   </p>
-                  <a href={place.galleryUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex w-fit items-center gap-1.5 text-xs font-extrabold text-emerald-800 hover:text-emerald-950">Open gallery <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
-                  <button type="button" onClick={() => void copyPartnerGalleryUrl(place)} className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" aria-label={`Copy partner-tagged gallery URL for ${place.place_name}`}>
-                    <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
-                    {copiedPartnerGallery === (place.id || place.galleryUrl) ? "Partner URL copied" : "Copy Gallery URL"}
-                  </button>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => openGallery(place)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" aria-label={`Open ${place.place_name} gallery in a new tab`}>
+                      Open Gallery <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button type="button" onClick={() => toggleGallerySelection(place)} aria-pressed={selectedGalleryKeys.includes(getGallerySelectionKey(place))} aria-label={`${selectedGalleryKeys.includes(getGallerySelectionKey(place)) ? "Remove" : "Add"} ${place.place_name} to request`} className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${selectedGalleryKeys.includes(getGallerySelectionKey(place)) ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800" : "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"}`}>
+                      {selectedGalleryKeys.includes(getGallerySelectionKey(place)) ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                      {selectedGalleryKeys.includes(getGallerySelectionKey(place)) ? "Added" : "Add"}
+                    </button>
+                  </div>
                 </div>
                 <span className="self-center rounded-full bg-emerald-50 p-2 text-emerald-800" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
               </article>
@@ -237,9 +239,9 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Start a conversation</p>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Interested in featuring My Journal photography?</h2>
-            <p className="mt-4 text-sm leading-6 text-slate-600">Share one or more destination gallery links, or request the full gallery collection, and explain where and how you would like to use the photographs. We can review the request and discuss suitable images and attribution arrangements.</p>
+            <p className="mt-4 text-sm leading-6 text-slate-600">Choose destinations with the Add buttons above, describe where and how you would like to use the photographs, then prepare an email request. The email lists location names only. We review each request and provide any approved photo access separately.</p>
             <ol className="mt-6 space-y-3 text-sm text-slate-700">
-              {["Browse one or more public destination galleries.", "Send the gallery links (or request the full collection) and intended use using the form.", "Wait for written approval before publishing.", "After approval, receive selected files separately and publish with the agreed credit and backlink."].map((step, index) => (
+              {["Browse the destination list and open galleries to preview them.", "Click Add beside each location you want included; its name appears in the Locations field.", "Enter your publication website and intended use, then prepare the email request.", "Wait for written approval. If approved, My Journal will provide the agreed photo access and credit instructions separately."].map((step, index) => (
                 <li key={step} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-900">{index + 1}</span><span className="leading-6">{step}</span></li>
               ))}
             </ol>
@@ -255,14 +257,16 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <label className="text-xs font-bold text-slate-700">Organisation or website name *<input name="organisation" value={request.organisation} onChange={updateRequest} required maxLength={160} className={fieldClassName} /></label>
               <label className="text-xs font-bold text-slate-700">Contact email *<input type="email" name="email" value={request.email} onChange={updateRequest} required maxLength={254} className={fieldClassName} /></label>
-              <label className="text-xs font-bold text-slate-700 sm:col-span-2">Which galleries would you like to use? *
+              <label className="text-xs font-bold text-slate-700 sm:col-span-2">Request scope *
                 <select name="galleryScope" value={request.galleryScope} onChange={updateRequest} className={fieldClassName}>
-                  <option value="selected">One or more selected galleries</option>
-                  <option value="all">All published destination galleries ({galleries.length})</option>
+                  <option value="selected">Selected locations</option>
+                  <option value="all">All published locations ({galleries.length})</option>
                 </select>
               </label>
-              {request.galleryScope === "all" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">This requests review of every published gallery currently listed in the directory. You do not need to paste individual links.</p>}
-              {request.galleryScope === "selected" && <label className="text-xs font-bold text-slate-700 sm:col-span-2">Destination gallery URL(s) *<textarea name="galleryUrls" value={request.galleryUrls} onChange={updateRequest} required rows={3} placeholder="Paste one gallery URL per line: https://www.myjournalview.com/gallery/..." className={`${fieldClassName} resize-y`} /></label>}
+              <label className="text-xs font-bold text-slate-700 sm:col-span-2">Locations *<textarea readOnly value={requestedLocationNames.join("\n")} rows={Math.min(Math.max(requestedLocationNames.length || 2, 2), 8)} placeholder={request.galleryScope === "all" ? "All published locations will be included." : "Click Add beside each location you want to request."} className={`${fieldClassName} resize-y bg-slate-50`} /></label>
+              {requestError && <p role="alert" className="-mt-2 text-xs font-semibold text-rose-700 sm:col-span-2">{requestError}</p>}
+              {request.galleryScope === "all" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">All {galleries.length} published location names will be included. No gallery URLs are added to the email.</p>}
+              {request.galleryScope === "selected" && <p className="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">{selectedGalleries.length} location{selectedGalleries.length === 1 ? "" : "s"} selected. Only location names are included in the email.</p>}
               <label className="text-xs font-bold text-slate-700">Where will it be published? *<input type="text" inputMode="url" autoCapitalize="none" name="publicationUrl" value={request.publicationUrl} onChange={updateRequest} required placeholder="www.example.com/page" className={fieldClassName} /><span className="mt-1 block font-normal text-slate-500">Enter the website starting with www. No http:// or https:// needed.</span></label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Intended use *<input name="intendedUse" value={request.intendedUse} onChange={updateRequest} required maxLength={240} placeholder="For example, a hotel destination guide" className={fieldClassName} /></label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional message<textarea name="message" value={request.message} onChange={updateRequest} rows={4} maxLength={3000} className={`${fieldClassName} resize-y`} /></label>
