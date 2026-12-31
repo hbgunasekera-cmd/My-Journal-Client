@@ -477,7 +477,7 @@ export default async function handler(req, res) {
   const routeType = String(rawType || "place").toLowerCase();
   const rawSlug = typeof rawSlugValue === "string" ? rawSlugValue : "";
   const videoGallery = routeType === "video-gallery";
-  const mediaPage = routeType === "media";
+  const mediaPage = routeType === "partnership" || routeType === "media";
   const videoRoute = routeType === "videos" || routeType === "video";
   const placeRoute = routeType === "place" || routeType === "gallery";
 
@@ -494,7 +494,7 @@ export default async function handler(req, res) {
     return res.status(500).end("Site metadata configuration error.");
   }
 
-  const pathType = mediaPage ? "media" : videoRoute || videoGallery ? "videos" : routeType;
+  const pathType = mediaPage ? "partnership" : videoRoute || videoGallery ? "videos" : routeType;
   const decodedSlug = safeDecode(rawSlug);
   const cleanSlug = mediaPage
     ? ""
@@ -504,7 +504,7 @@ export default async function handler(req, res) {
   const userAgent = String(req.headers?.["user-agent"] || "");
   const isCrawler = CRAWLER_USER_AGENT.test(userAgent);
   let canonicalUrl = mediaPage
-    ? `${baseUrl}/media`
+    ? `${baseUrl}/partnership`
     : videoGallery
       ? `${baseUrl}/videos`
       : `${baseUrl}/${pathType}/${encodeURIComponent(cleanSlug)}`;
@@ -572,7 +572,7 @@ export default async function handler(req, res) {
     if (mediaPage) {
       title = "Photography Partnership | My Journal";
       description = "Explore My Journal's Sri Lankan destination photography and discover opportunities for hotel, travel website and tourism content partnerships.";
-      canonicalUrl = `${baseUrl}/media`;
+      canonicalUrl = `${baseUrl}/partnership`;
       pageSchema = {
         "@context": "https://schema.org",
         "@graph": [

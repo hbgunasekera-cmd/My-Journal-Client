@@ -121,6 +121,7 @@ const CONFIG = {
 
 const PATREON_URL = 'https://www.patreon.com/cw/MyJournal';
 const SUPPORT_PAGE_PATH = '/support-my-explorations';
+const PARTNERSHIP_PAGE_PATH = '/partnership';
 
 const { URL: SUPABASE_URL, KEY: SUPABASE_KEY } = CONFIG.SUPABASE;
 
@@ -883,7 +884,7 @@ const getInitialAppRouteState = () => {
   if (path === SUPPORT_PAGE_PATH) {
     return { ...initialState, isSupportPageOpen: true };
   }
-  if (path === "/media") {
+  if (path === PARTNERSHIP_PAGE_PATH || path === "/media") {
     return { ...initialState, isMediaPageOpen: true };
   }
   return initialState;
@@ -2456,7 +2457,7 @@ export const injectJSONLDSchema = (
   }
 
   if (isMediaPage) {
-    const mediaCanonicalUrl = canonicalUrl || `${BASE_URL}/media`;
+    const mediaCanonicalUrl = canonicalUrl || `${BASE_URL}${PARTNERSHIP_PAGE_PATH}`;
     const websiteId = `${BASE_URL}/#website`;
     writeSchema({
       '@context': 'https://schema.org',
@@ -3256,7 +3257,7 @@ export const updateSEO = (
     title = MEDIA_PAGE_METADATA.title;
     ogTitle = MEDIA_PAGE_METADATA.title;
     description = MEDIA_PAGE_METADATA.description;
-    rawCanonicalUrl = `${BASE_URL}/media`;
+    rawCanonicalUrl = `${BASE_URL}${PARTNERSHIP_PAGE_PATH}`;
   }
 
   else if (isLegalPage && LEGAL_PAGE_METADATA[legalView]) {
@@ -4392,7 +4393,7 @@ export const logVisit = async (path = null) => {
   } else if (lowerPath === '/terms') {
     loggingPath = 'Terms & Conditions';
 
-  } else if (lowerPath === '/media') {
+  } else if (lowerPath === PARTNERSHIP_PAGE_PATH || lowerPath === '/media') {
     loggingPath = 'Media Partnership';
 
   } else if (
@@ -12150,8 +12151,8 @@ function App() {
     setIsMediaPageOpen(true);
     setIsSocialOpen(false);
     setIsEngineOpen(false);
-    if (window.location.pathname.toLowerCase() !== '/media') {
-      window.history.pushState({ mediaPage: true }, '', '/media');
+    if (window.location.pathname.toLowerCase() !== PARTNERSHIP_PAGE_PATH) {
+      window.history.pushState({ mediaPage: true }, '', PARTNERSHIP_PAGE_PATH);
     }
   };
 
@@ -12295,10 +12296,16 @@ function App() {
 
   useEffect(() => {
     const syncMediaPageFromLocation = () => {
-      const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
-      setIsMediaPageOpen(currentPath === '/media');
+      const url = new URL(window.location.href);
+      const currentPath = url.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+      if (currentPath === '/media') {
+        url.pathname = PARTNERSHIP_PAGE_PATH;
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+      setIsMediaPageOpen(currentPath === PARTNERSHIP_PAGE_PATH || currentPath === '/media');
     };
 
+    syncMediaPageFromLocation();
     window.addEventListener('popstate', syncMediaPageFromLocation);
     return () => window.removeEventListener('popstate', syncMediaPageFromLocation);
   }, []);
@@ -13106,7 +13113,7 @@ function App() {
     }
 
     if (!hasLoggedMediaPageOpen.current) {
-      void logVisit('/media');
+      void logVisit(PARTNERSHIP_PAGE_PATH);
       hasLoggedMediaPageOpen.current = true;
     }
   }, [isMediaPageOpen]);
@@ -13194,7 +13201,7 @@ function App() {
               className="text-xs text-slate-500 sm:text-sm"
               items={[
                 { label: 'My Journal', href: '/' },
-                { label: MEDIA_PAGE_METADATA.name, href: '/media' },
+                { label: MEDIA_PAGE_METADATA.name, href: PARTNERSHIP_PAGE_PATH },
               ]}
             />
           }
@@ -13997,7 +14004,7 @@ function App() {
                       Suggest a Spot
                     </a>
                     <a
-                      href="/media"
+                      href={PARTNERSHIP_PAGE_PATH}
                       onClick={(event) => {
                         event.preventDefault();
                         handleOpenMediaPage();
