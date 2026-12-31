@@ -2480,7 +2480,7 @@ export const injectJSONLDSchema = (
           '@id': `${mediaCanonicalUrl}#breadcrumb`,
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: 'My Journal', item: `${BASE_URL}/` },
-            { '@type': 'ListItem', position: 2, name: 'Media & Photography Partnerships', item: mediaCanonicalUrl },
+            { '@type': 'ListItem', position: 2, name: MEDIA_PAGE_METADATA.name, item: mediaCanonicalUrl },
           ],
         },
       ],
@@ -3069,8 +3069,8 @@ const SUPPORT_PAGE_METADATA = {
 };
 
 const MEDIA_PAGE_METADATA = {
-  title: 'Media & Photography Partnerships | My Journal',
-  name: 'Media & Photography Partnerships',
+  title: 'Photography Partnership | My Journal',
+  name: 'Photography Partnership',
   description: "Explore My Journal's Sri Lankan destination photography and discover opportunities for hotel, travel website and tourism content partnerships.",
 };
 
@@ -12158,9 +12158,7 @@ function App() {
   const handleCloseMediaPage = (event) => {
     event?.preventDefault?.();
     setIsMediaPageOpen(false);
-    if (window.location.pathname.toLowerCase() === '/media') {
-      window.history.replaceState({}, '', '/');
-    }
+    window.history.replaceState({}, '', '/');
   };
 
   const handleJumpToSiteFooter = () => {
@@ -13191,6 +13189,15 @@ function App() {
           places={places}
           isLoading={!hasLoadedPlaces}
           supabaseClient={supabaseClient}
+          breadcrumb={
+            <Breadcrumbs
+              className="text-xs text-slate-500 sm:text-sm"
+              items={[
+                { label: 'My Journal', href: '/' },
+                { label: MEDIA_PAGE_METADATA.name, href: '/media' },
+              ]}
+            />
+          }
           getGalleryUrl={(place) => `/gallery/${getMediaSEOPlaceSlug(place)}`}
           getCoverImageUrl={(place) => `${getGalleryPhotoPath(getMediaSEOPlaceSlug(place), 0)}?render=image&wm=5`}
           onBack={handleCloseMediaPage}
@@ -13997,7 +14004,7 @@ function App() {
                       }}
                       className="text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
                     >
-                      Media &amp; Photography
+                      Photography Partnership
                     </a>
                   </div>
                   <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">

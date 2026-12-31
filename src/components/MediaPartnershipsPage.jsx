@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Camera,
   CheckCircle2,
@@ -10,6 +9,7 @@ import {
   Plus,
   Rss,
   Search,
+  X,
 } from "lucide-react";
 
 const RESOURCE_LINKS = [
@@ -27,7 +27,7 @@ function getGallerySelectionKey(place) {
   return String(place?.id || place?.slug || place?.place_name || "");
 }
 
-export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, supabaseClient, onBack }) {
+export default function MediaPartnershipsPage({ places = [], isLoading = false, getGalleryUrl, getCoverImageUrl, supabaseClient, breadcrumb, onBack }) {
   const [search, setSearch] = useState("");
   const [selectedGalleryKeys, setSelectedGalleryKeys] = useState([]);
   const [requestError, setRequestError] = useState("");
@@ -142,9 +142,9 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
     <main className="fixed inset-0 z-[70] h-[100dvh] overflow-y-auto overscroll-y-contain bg-[#f7f8f5] text-slate-800 no-scrollbar">
       <header className="border-b border-slate-200/80 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <a href="/" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 transition hover:text-emerald-800">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>My Journal</span>
+          {breadcrumb}
+          <a href="/" onClick={onBack} aria-label="Close Photography Partnership and return to My Journal" title="Close" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-800 text-white shadow-sm transition hover:bg-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2">
+            <X className="h-5 w-5" aria-hidden="true" />
           </a>
         </div>
       </header>
@@ -156,7 +156,7 @@ export default function MediaPartnershipsPage({ places = [], isLoading = false, 
         </div>
         <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-200">
-            <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Media & Photography Partnerships
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photography Partnership
           </p>
           <h1 className="max-w-4xl text-4xl font-black leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">
             Authentic Photography.<br className="hidden sm:block" /> Personally Explored Destinations.
