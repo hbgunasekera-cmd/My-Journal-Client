@@ -523,11 +523,9 @@ export default async function handler(req, res) {
     return res.status(301).end();
   }
 
-  // Individual video URLs are routed through this function for every client
-  // so crawler rendering cannot silently fall back to index.html's homepage
-  // canonical. Human visitors still receive the SPA shell; React then opens
-  // the requested video inside the Video Hub UI.
-  if ((videoRoute || mediaPage) && !isCrawler) {
+  // Media page visitors can use the SPA shell directly. Video pages need
+  // per-video metadata in the initial HTML even for unfamiliar preview agents.
+  if (mediaPage && !isCrawler) {
     try {
       const indexResponse = await fetch(`${baseUrl}/index.html`);
       if (!indexResponse.ok) throw new Error(`Index document fetch failed (${indexResponse.status}).`);
@@ -707,7 +705,9 @@ export default async function handler(req, res) {
           video.title || `Sri Lanka Backcountry Video ${video.id}`,
           "Sri Lanka Backcountry Video",
         );
-        const attractions = await fetchPublishedAttractions(supabaseUrl, supabaseKey);
+        const attractions = isCrawler
+          ? await fetchPublishedAttractions(supabaseUrl, supabaseKey)
+          : [];
         const relatedAttraction = findRelatedTouristAttraction(
           video,
           attractions,
@@ -916,7 +916,9 @@ export default async function handler(req, res) {
       .filter(Boolean)
       .join("");
     const crawlerBody = `<div id="root"><main style="max-width:1100px;margin:0 auto;padding:28px 20px;font-family:system-ui,-apple-system,sans-serif;color:#334155;line-height:1.5"><article>${mediaContent}<h1 style="margin:20px 0 8px;font-size:clamp(24px,4vw,34px);line-height:1.2">${safeTitle}</h1><p style="max-width:760px;margin:0 auto 24px;font-size:13px;line-height:1.5;color:#64748b">${safeDescription}</p>${richTextContent}</article></main></div>`;
-    html = replaceRootElement(html, crawlerBody);
+    // Keep the React shell for visitors while serving the same video-specific
+    // head metadata to every client. Preview agents need not match a UA list.
+    if (isCrawler || !videoRoute) html = replaceRootElement(html, crawlerBody);
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", videoRoute

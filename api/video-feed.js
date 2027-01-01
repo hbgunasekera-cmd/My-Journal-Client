@@ -3,6 +3,8 @@ import { getSupabaseServerConfig } from "../server/supabase-config.js";
 
 const DEFAULT_SITE_URL = "https://www.myjournalview.com";
 const BASE_VIDEO_COLUMNS = "id,url,title,custom_thumbnail_url,created_at,is_active";
+const THUMBNAIL_METADATA_TTL_MS = 60 * 60 * 1000;
+const thumbnailMetadataCache = new Map();
 
 function getSiteOrigin() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || DEFAULT_SITE_URL;
@@ -81,6 +83,47 @@ function absoluteHttpUrl(value) {
     const parsed = new URL(String(value || ""));
     return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
   } catch {
+    return "";
+  }
+}
+
+// RSS enclosures require the actual byte length. Read only response headers
+// from known image origins; other thumbnails still get Media RSS image tags.
+async function getThumbnailEnclosure(url, siteOrigin, supabaseUrl) {
+  if (!url) return "";
+  let parsed;
+  try {
+    parsed = new URL(url);
+    const allowedOrigins = new Set([
+      siteOrigin,
+      new URL(supabaseUrl).origin,
+      "https://i.ytimg.com",
+      "https://img.youtube.com",
+    ]);
+    if (parsed.protocol !== "https:" || !allowedOrigins.has(parsed.origin)) return "";
+  } catch {
+    return "";
+  }
+
+  const cached = thumbnailMetadataCache.get(url);
+  if (cached && cached.expiresAt > Date.now()) return cached.enclosure;
+  try {
+    const response = await fetch(parsed.href, {
+      method: "HEAD",
+      redirect: "error",
+      signal: AbortSignal.timeout(2500),
+    });
+    const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const length = response.headers.get("content-length") || "";
+    if (!response.ok || !/^image\/(?:jpeg|png|webp|gif|avif)$/.test(type) || !/^[1-9]\d*$/.test(length)) return "";
+    const enclosure = `<enclosure url="${escapeXml(url)}" type="${type}" length="${length}" />`;
+    if (thumbnailMetadataCache.size >= 256) {
+      thumbnailMetadataCache.delete(thumbnailMetadataCache.keys().next().value);
+    }
+    thumbnailMetadataCache.set(url, { enclosure, expiresAt: Date.now() + THUMBNAIL_METADATA_TTL_MS });
+    return enclosure;
+  } catch {
+    // A missing enclosure must not prevent the feed or its image tags loading.
     return "";
   }
 }
@@ -166,7 +209,7 @@ export default async function handler(req, res) {
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
     const videos = await fetchVideos(supabase);
-    const rssItems = videos.map((video) => {
+    const rssItems = (await Promise.all(videos.map(async (video) => {
       const youtubeId = getYouTubeId(video.url);
       const title = cleanText(video.title || `Sri Lanka Backcountry Video ${video.id}`, "Sri Lanka Backcountry Video");
       const slug = buildVideoSlug(video);
@@ -175,7 +218,7 @@ export default async function handler(req, res) {
       const pageUrl = `${siteOrigin}/videos/${encodeURIComponent(slug)}`;
       const mediaTitle = truncateText(title, 100);
       const thumbnailUrl = absoluteHttpUrl(video.custom_thumbnail_url) ||
-        (youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : "");
+        (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : "");
       const description = truncateText(
         `Watch ${title} in the My Journal video gallery, featuring travel films and landscapes from Sri Lanka.`,
         2048,
@@ -187,12 +230,15 @@ export default async function handler(req, res) {
       const mediaPlayer = youtubeId
         ? `<media:player url="https://www.youtube-nocookie.com/embed/${escapeXml(youtubeId)}" />`
         : "";
-      const mediaContent = mediaPlayer
-        ? `<media:content medium="video">${mediaPlayer}<media:title>${escapeXml(mediaTitle)}</media:title><media:description>${escapeXml(description)}</media:description>${thumbnailUrl ? `<media:thumbnail url="${escapeXml(thumbnailUrl)}" />` : ""}</media:content>`
+      const enclosure = await getThumbnailEnclosure(thumbnailUrl, siteOrigin, supabaseUrl);
+      // Put the image at item level as well as in Media RSS. Readers that
+      // ignore nested video thumbnails can use the image enclosure/content.
+      const mediaImage = thumbnailUrl
+        ? `<media:thumbnail url="${escapeXml(thumbnailUrl)}" />\n        <media:content url="${escapeXml(thumbnailUrl)}" medium="image" />`
         : "";
       const htmlDescription = [
         thumbnailUrl
-          ? `<p><img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(title)}" style="max-width:100%;height:auto" /></p>`
+          ? `<p><a href="${escapeHtml(pageUrl)}"><img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(title)}" style="max-width:100%;height:auto" /></a></p>`
           : "",
         `<p>${escapeHtml(description)}</p>`,
         `<p><a href="${escapeHtml(pageUrl)}">Watch this video on My Journal</a></p>`,
@@ -205,10 +251,14 @@ export default async function handler(req, res) {
         <description>${cdata(htmlDescription)}</description>
         ${pubDate}
         <guid isPermaLink="true">${escapeXml(pageUrl)}</guid>
-        ${mediaContent}
+        ${enclosure}
+        ${mediaImage}
+        ${mediaPlayer}
+        <media:title>${escapeXml(mediaTitle)}</media:title>
+        <media:description>${escapeXml(description)}</media:description>
         <content:encoded>${cdata(htmlDescription)}</content:encoded>
       </item>`;
-    }).filter(Boolean).join("\n");
+    }))).filter(Boolean).join("\n");
 
     const selfUrl = `${siteOrigin}/video-feed.xml`;
     const rssFeed = `<?xml version="1.0" encoding="UTF-8"?>
