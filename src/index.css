@@ -13,6 +13,128 @@
   animation: hub-icon-color-pulse 4.8s ease-in-out infinite;
 }
 
+/* Bucket List locations use shaped pins inside the Leaflet popup. */
+.bucket-list-photo-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.bucket-list-photo-popup .leaflet-popup-content {
+  margin: 0;
+}
+
+.bucket-list-photo-popup .leaflet-popup-tip-container {
+  display: none;
+}
+
+.bucket-list-photo-pin {
+  position: relative;
+  width: 160px;
+  height: 190px;
+  filter: drop-shadow(0 3px 5px rgb(15 23 42 / 0.45));
+}
+
+.bucket-list-photo-pin__gallery,
+.bucket-list-photo-pin__blank {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  clip-path: path("M 80 0 C 35.8 0 0 35.8 0 80 C 0 119 44 151 80 190 C 116 151 160 119 160 80 C 160 35.8 124.2 0 80 0 Z");
+}
+
+.bucket-list-photo-pin__gallery {
+  background: linear-gradient(145deg, #059669, #064e3b);
+  cursor: pointer;
+}
+
+.bucket-list-photo-pin__blank {
+  background: #c2410c;
+}
+
+.bucket-list-photo-pin__gallery img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bucket-list-photo-pin__gallery::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(to bottom, transparent 25%, rgb(2 6 23 / 0.2) 44%, rgb(2 6 23 / 0.85) 82%);
+  pointer-events: none;
+}
+
+.bucket-list-photo-pin__label {
+  position: absolute;
+  z-index: 1;
+  right: 20px;
+  bottom: 48px;
+  left: 20px;
+  color: white;
+  text-align: center;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+}
+
+.bucket-list-photo-pin__label strong,
+.bucket-list-photo-pin__label span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bucket-list-photo-pin__label strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.bucket-list-photo-pin__label span {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.bucket-list-photo-pin__article {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  right: 15px;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  background: #0f172a;
+  color: white;
+  cursor: pointer;
+}
+
+.bucket-list-photo-pin__article svg {
+  width: 19px;
+  height: 19px;
+}
+
+.bucket-list-photo-pin__article:hover {
+  background: #334155;
+}
+
+.bucket-list-photo-pin:focus-within {
+  filter: drop-shadow(0 0 4px #2563eb) drop-shadow(0 3px 5px rgb(15 23 42 / 0.45));
+}
+
 @keyframes hub-icon-color-pulse {
   0%,
   12%,

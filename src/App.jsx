@@ -9384,29 +9384,38 @@ function BucketListMapView({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_+|_+$/g, '');
+      const categoryLabel = translate(`categories.${categoryKey}`, { defaultValue: category });
       const popupContent = document.createElement('div');
-      popupContent.className = 'min-w-40 space-y-2 text-slate-900';
-
-      const details = document.createElement('div');
-      const nameElement = document.createElement('p');
-      nameElement.className = 'font-extrabold leading-tight';
-      nameElement.textContent = name || '';
-      const categoryElement = document.createElement('p');
-      categoryElement.className = 'mt-1 text-xs font-semibold text-slate-500';
-      categoryElement.textContent = translate(`categories.${categoryKey}`, {
-        defaultValue: category,
-      });
-      details.append(nameElement, categoryElement);
-      popupContent.append(details);
-
+      let loadPopupCover;
       if (isCompleted) {
-        const actions = document.createElement('div');
-        actions.className = 'flex gap-2 border-t border-slate-100 pt-2';
-
+        popupContent.className = 'bucket-list-photo-pin';
         const galleryButton = document.createElement('button');
         galleryButton.type = 'button';
-        galleryButton.className = 'rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-indigo-700';
-        galleryButton.textContent = translate('bucket_list.gallery');
+        galleryButton.className = 'bucket-list-photo-pin__gallery';
+        galleryButton.setAttribute('aria-label', `${translate('bucket_list.gallery', 'Gallery')}: ${name}`);
+        galleryButton.title = `${translate('bucket_list.gallery', 'Gallery')}: ${name}`;
+        const coverSource = getPlaceCoverPhoto(place);
+        const coverUrl = import.meta.env.DEV
+          ? coverSource
+          : getGalleryPhotoRenderUrl(coverSource, 'display');
+        if (coverUrl) {
+          const image = document.createElement('img');
+          image.alt = '';
+          image.draggable = false;
+          image.addEventListener('error', () => image.remove(), { once: true });
+          galleryButton.append(image);
+          loadPopupCover = () => {
+            if (!image.hasAttribute('src')) image.src = coverUrl;
+          };
+        }
+        const pinLabel = document.createElement('span');
+        pinLabel.className = 'bucket-list-photo-pin__label';
+        const pinName = document.createElement('strong');
+        pinName.textContent = name || '';
+        const pinCategory = document.createElement('span');
+        pinCategory.textContent = categoryLabel;
+        pinLabel.append(pinName, pinCategory);
+        galleryButton.append(pinLabel);
         galleryButton.addEventListener('click', (event) => {
           event.stopPropagation();
           callbacksRef.current.onGallery(place);
@@ -9414,16 +9423,30 @@ function BucketListMapView({
 
         const articleButton = document.createElement('button');
         articleButton.type = 'button';
-        articleButton.className = 'rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-slate-700';
-        articleButton.textContent = translate('bucket_list.article');
+        articleButton.className = 'bucket-list-photo-pin__article';
+        articleButton.setAttribute('aria-label', `${translate('bucket_list.article', 'Article')}: ${name}`);
+        articleButton.title = translate('bucket_list.article', 'Article');
+        articleButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7c-3-3-7-3-10-2v13c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2Z"/><path d="M12 7v13"/></svg>';
         articleButton.addEventListener('click', (event) => {
           event.stopPropagation();
           callbacksRef.current.onArticle(place);
         });
-
-        actions.append(galleryButton, articleButton);
-        popupContent.append(actions);
+        popupContent.append(galleryButton, articleButton);
+      } else {
+        popupContent.className = 'bucket-list-photo-pin';
+        const blankPin = document.createElement('div');
+        blankPin.className = 'bucket-list-photo-pin__blank';
+        const pinLabel = document.createElement('span');
+        pinLabel.className = 'bucket-list-photo-pin__label';
+        const pinName = document.createElement('strong');
+        pinName.textContent = name || '';
+        const pinCategory = document.createElement('span');
+        pinCategory.textContent = categoryLabel;
+        pinLabel.append(pinName, pinCategory);
+        blankPin.append(pinLabel);
+        popupContent.append(blankPin);
       }
+      L.DomEvent.disableClickPropagation(popupContent);
 
       const marker = L.circleMarker([place.latitude, place.longitude], {
         radius: 8,
@@ -9434,13 +9457,32 @@ function BucketListMapView({
       });
 
       marker.bindPopup(popupContent, {
-        autoPan: false,
-        minWidth: 180,
-        maxWidth: 260,
-        className: 'bucket-list-marker-popup',
+        autoPan: true,
+        autoPanPadding: L.point(12, 12),
+        minWidth: 160,
+        maxWidth: 160,
+        offset: L.point(0, -4),
+        closeButton: false,
+        className: 'bucket-list-marker-popup bucket-list-photo-popup',
       });
+      marker.on('popupopen', () => loadPopupCover?.());
       marker.on('mouseover', () => marker.openPopup());
       marker.addTo(map);
+      const markerElement = marker.getElement();
+      if (markerElement) {
+        markerElement.setAttribute('tabindex', '0');
+        markerElement.setAttribute('role', 'button');
+        markerElement.setAttribute('aria-label', `${name}, ${categoryLabel}`);
+        markerElement.addEventListener('focus', () => marker.openPopup());
+        markerElement.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            marker.openPopup();
+            popupContent.querySelector('button')?.focus();
+          }
+        });
+      }
       markers.push({ marker, place });
       points.push([place.latitude, place.longitude]);
     });
